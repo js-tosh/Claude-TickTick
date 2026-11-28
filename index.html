@@ -11,6 +11,18 @@
     <title>Just Do-IT!</title>
   </head>
   <body>
+    <script>
+      // Apply the saved palette and theme before the first paint (no flash of the other colours).
+      try {
+        var p = JSON.parse(localStorage.getItem('tt.palette'));
+        if (p === 'mellow') {
+          document.documentElement.setAttribute('data-palette', p);
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#1b5e48');
+        }
+        var t = JSON.parse(localStorage.getItem('tt.theme'));
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

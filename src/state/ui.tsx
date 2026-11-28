@@ -15,6 +15,15 @@ export type Tab = 'tasks' | 'calendar' | 'matrix' | 'focus' | 'habits';
 
 export type SortBy = 'manual' | 'dueDate' | 'priority' | 'title';
 export type Theme = 'system' | 'light' | 'dark';
+/** Colour palette: the original blue, or Mellow Green. Works with every Theme. */
+export type Palette = 'classic' | 'mellow';
+
+export const PALETTES: { id: Palette; label: string; swatch: string[] }[] = [
+  { id: 'classic', label: 'Classic', swatch: ['#4772fa', '#ffffff', '#1f2329'] },
+  { id: 'mellow', label: 'Mellow Green', swatch: ['#1b5e48', '#cdeb6b', '#f3f6f2'] },
+];
+
+const PALETTE_COLOR: Record<Palette, string> = { classic: '#4772fa', mellow: '#1b5e48' };
 
 export type Dialog =
   | { kind: 'folder'; folderId?: string; location?: Location }
@@ -35,6 +44,8 @@ interface UIState {
   setSidebarOpen: (open: boolean) => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  palette: Palette;
+  setPalette: (p: Palette) => void;
   sortBy: SortBy;
   setSortBy: (s: SortBy) => void;
   showCompleted: boolean;
@@ -50,6 +61,7 @@ const Ctx = createContext<UIState | null>(null);
 
 const LS = {
   theme: 'tt.theme',
+  palette: 'tt.palette',
   sortBy: 'tt.sortBy',
   showCompleted: 'tt.showCompleted',
   view: 'tt.view',
@@ -76,6 +88,7 @@ function writeLS(key: string, value: unknown) {
 }
 
 const isTheme = (v: unknown): v is Theme => v === 'system' || v === 'light' || v === 'dark';
+const isPalette = (v: unknown): v is Palette => v === 'classic' || v === 'mellow';
 const isSort = (v: unknown): v is SortBy => v === 'manual' || v === 'dueDate' || v === 'priority' || v === 'title';
 const isView = (v: unknown): v is View =>
   !!v && typeof v === 'object' && typeof (v as View).kind === 'string' && (v as View).kind !== 'search';
@@ -86,6 +99,14 @@ export function applyTheme(theme: Theme) {
   else root.setAttribute('data-theme', theme);
 }
 
+/** Sets the palette on the page and the browser's address-bar colour to match. */
+export function applyPalette(palette: Palette) {
+  const root = document.documentElement;
+  if (palette === 'classic') root.removeAttribute('data-palette');
+  else root.setAttribute('data-palette', palette);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PALETTE_COLOR[palette]);
+}
+
 export function UIProvider({ children }: { children: ReactNode }) {
   // The app always opens on the to-do list, the main page.
   const [tab, setTabState] = useState<Tab>('tasks');
@@ -93,12 +114,14 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setThemeState] = useState<Theme>(() => readLS(LS.theme, 'system' as Theme, isTheme));
+  const [palette, setPaletteState] = useState<Palette>(() => readLS(LS.palette, 'classic' as Palette, isPalette));
   const [sortBy, setSortByState] = useState<SortBy>(() => readLS(LS.sortBy, 'manual' as SortBy, isSort));
   const [showCompleted, setShowCompletedState] = useState<boolean>(() => readLS(LS.showCompleted, true));
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => applyPalette(palette), [palette]);
 
   const setView = useCallback((v: View) => {
     setViewState(v);
@@ -114,6 +137,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeDialog = useCallback(() => setDialog(null), []);
+
+  const setPalette = useCallback((p: Palette) => {
+    setPaletteState(p);
+    writeLS(LS.palette, p);
+  }, []);
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
@@ -152,6 +180,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setSidebarOpen,
       theme,
       setTheme,
+      palette,
+      setPalette,
       sortBy,
       setSortBy,
       showCompleted,
@@ -162,7 +192,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
     }),
-    [tab, setTab, view, setView, selectedTaskId, sidebarOpen, theme, setTheme, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
+    [tab, setTab, view, setView, selectedTaskId, sidebarOpen, theme, setTheme, palette, setPalette, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

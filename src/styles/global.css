@@ -40,6 +40,14 @@
   --rail-w: 68px;
 
   --bg-card: #f4f5f8;
+  /* Text fields (a palette may give them their own surface and a border). */
+  --bg-field: var(--bg-input);
+  --input-border: transparent;
+  /* The floating + button, and the one lime "pop" colour of the Mellow Green palette. */
+  --pop: #cdeb6b;
+  --fab-bg: var(--accent);
+  --fab-fg: #ffffff;
+  --fab-shadow: rgba(71, 114, 250, 0.45);
   --streak: #ff6b3d;
   --ring-empty: #d5d9e0;
   --ring-empty-fill: #eceef2;
@@ -100,6 +108,134 @@
   --ring-empty: #41454d;
   --ring-empty-fill: #2e3136;
   --ring-future: #3a3e45;
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------------------
+   Mellow Green palette (Settings → Appearance → Colors)
+
+   Light: background #F3F6F2, surface #FFFFFF, ink #14211B, muted #5B6B62,
+   line #DCE4DD, track #E3EAE4, primary #1B5E48, primary soft #DDEFE5,
+   lime pop #CDEB6B. The lime is used once per screen (the + button); amber,
+   red, blue and rose are kept for meaning (priorities, overdue, errors).
+   The dark variant keeps the hues on a green-black background.
+--------------------------------------------------------------------------- */
+:root[data-palette='mellow'] {
+  --accent: #1b5e48;
+  --accent-soft: #ddefe5;
+  --accent-text: #ffffff;
+
+  --bg: #f3f6f2;
+  --bg-sidebar: #f3f6f2;
+  --bg-elev: #ffffff;
+  --bg-hover: #e9f0ea;
+  --bg-active: #ddefe5;
+  --bg-input: #e3eae4;
+  --bg-field: #ffffff;
+  --input-border: #dce4dd;
+  --bg-card: #ffffff;
+
+  --text: #14211b;
+  --text-muted: #5b6b62;
+  --text-faint: #7d8d84;
+  --border: #dce4dd;
+  --border-strong: #c6d2c9;
+
+  --p-urgent: #d9484f;
+  --p-high: #e39a1f;
+  --p-med: #3f7fbf;
+  --p-low: #b3bfb6;
+
+  --danger: #d9484f;
+  --danger-soft: rgba(217, 72, 79, 0.12);
+  --success: #2e8f66;
+
+  --shadow: 0 8px 30px rgba(20, 33, 27, 0.14);
+  --shadow-sm: 0 2px 8px rgba(20, 33, 27, 0.08);
+
+  --streak: #e8892b;
+  --ring-empty: #cbd6ce;
+  --ring-empty-fill: #e5ece6;
+  --ring-future: #c0ccc3;
+
+  --pop: #cdeb6b;
+  --fab-bg: #1b5e48;
+  --fab-fg: var(--pop);
+  --fab-shadow: rgba(27, 94, 72, 0.4);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='mellow']:not([data-theme='light']) {
+    --accent: #66be92;
+    --accent-soft: rgba(102, 190, 146, 0.16);
+    --accent-text: #0b1a13;
+    --bg: #0e1612;
+    --bg-sidebar: #121c17;
+    --bg-elev: #17231d;
+    --bg-hover: #1e2c25;
+    --bg-active: #1d3a2d;
+    --bg-input: #22322a;
+    --bg-field: #1b2821;
+    --input-border: #25342c;
+    --bg-card: #17231d;
+    --text: #e4ede7;
+    --text-muted: #a2b1a8;
+    --text-faint: #6e7e75;
+    --border: #25342c;
+    --border-strong: #34463b;
+    --p-urgent: #f0646a;
+    --p-high: #f0ae3a;
+    --p-med: #5a9bdb;
+    --p-low: #55645b;
+    --danger: #f0646a;
+    --danger-soft: rgba(240, 100, 106, 0.16);
+    --success: #4cc38a;
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+    --streak: #f59a45;
+    --ring-empty: #3a4a41;
+    --ring-empty-fill: #26352d;
+    --ring-future: #33443a;
+    --fab-bg: #1b5e48;
+    --fab-fg: var(--pop);
+    --fab-shadow: rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-palette='mellow'][data-theme='dark'] {
+  --accent: #66be92;
+  --accent-soft: rgba(102, 190, 146, 0.16);
+  --accent-text: #0b1a13;
+  --bg: #0e1612;
+  --bg-sidebar: #121c17;
+  --bg-elev: #17231d;
+  --bg-hover: #1e2c25;
+  --bg-active: #1d3a2d;
+  --bg-input: #22322a;
+  --bg-field: #1b2821;
+  --input-border: #25342c;
+  --bg-card: #17231d;
+  --text: #e4ede7;
+  --text-muted: #a2b1a8;
+  --text-faint: #6e7e75;
+  --border: #25342c;
+  --border-strong: #34463b;
+  --p-urgent: #f0646a;
+  --p-high: #f0ae3a;
+  --p-med: #5a9bdb;
+  --p-low: #55645b;
+  --danger: #f0646a;
+  --danger-soft: rgba(240, 100, 106, 0.16);
+  --success: #4cc38a;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --streak: #f59a45;
+  --ring-empty: #3a4a41;
+  --ring-empty-fill: #26352d;
+  --ring-future: #33443a;
+  --fab-bg: #1b5e48;
+  --fab-fg: var(--pop);
+  --fab-shadow: rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }
 
@@ -184,8 +320,8 @@ input[type='date'],
 input[type='time'],
 select,
 textarea {
-  background: var(--bg-input);
-  border: 1px solid transparent;
+  background: var(--bg-field);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   width: 100%;
@@ -2694,9 +2830,9 @@ input.select {
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(71, 114, 250, 0.45);
+  background: var(--fab-bg);
+  color: var(--fab-fg);
+  box-shadow: 0 6px 18px var(--fab-shadow);
   align-items: center;
   justify-content: center;
 }
@@ -3121,4 +3257,37 @@ button.session-main:hover {
 .segmented.small button {
   padding: 4px 12px;
   font-size: 13px;
+}
+
+/* Colour palette picker (Settings → Appearance) */
+.palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.palette-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-weight: 500;
+}
+.palette-option.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.palette-swatch {
+  display: inline-flex;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+}
+.palette-swatch span {
+  width: 14px;
+  height: 20px;
 }

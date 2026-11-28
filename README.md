@@ -53,7 +53,9 @@ allowed under Notifications in the watch's companion app.
 
 ## Backups and moving data
 
-Open **Tasks tab → ☰ → Settings & backup**.
+Open **Tasks tab → ☰ → Settings & backup**. Under **Appearance**, besides
+System / Light / Dark, you can pick the colours: **Classic** or **Mellow Green**
+(a soft green-tinted light theme with a lime + button; it has a dark version too).
 
 - **Save or share backup** writes a JSON file of everything (tasks, habits,
   check-ins, focus sessions) and opens Android's share sheet: save it to Drive

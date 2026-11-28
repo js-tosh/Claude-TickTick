@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { backupFilename, exportCSV, exportJSON, importJSON, parseBackup, type ImportMode } from '../../db/backup';
 import { isNative, saveTextFile } from '../../lib/platform';
 import { clearAll, ensureInbox } from '../../db/repo';
-import { useUI, type Theme } from '../../state/ui';
+import { PALETTES, useUI, type Theme } from '../../state/ui';
 import { CopyIcon, DownloadIcon, MoonIcon, PasteIcon, SunIcon, UploadIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { ReminderSettings } from '../BackgroundNotice';
@@ -14,7 +14,7 @@ interface Props {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function SettingsDialog({ stats }: Props) {
-  const { closeDialog, theme, setTheme, showToast, openDialog, setView } = useUI();
+  const { closeDialog, theme, setTheme, palette, setPalette, showToast, openDialog, setView } = useUI();
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<ImportMode>('merge');
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +126,25 @@ export function SettingsDialog({ stats }: Props) {
               {t === 'light' && <SunIcon size={14} />}
               {t === 'dark' && <MoonIcon size={14} />}
               {t[0].toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+        <div className="palette-row" role="radiogroup" aria-label="Colors">
+          {PALETTES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={palette === p.id}
+              className={`palette-option${palette === p.id ? ' on' : ''}`}
+              onClick={() => setPalette(p.id)}
+            >
+              <span className="palette-swatch" aria-hidden="true">
+                {p.swatch.map((c) => (
+                  <span key={c} style={{ background: c }} />
+                ))}
+              </span>
+              {p.label}
             </button>
           ))}
         </div>
