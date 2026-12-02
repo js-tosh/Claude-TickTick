@@ -4,28 +4,28 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:minHeight="34dp"
+    android:minHeight="32dp"
     android:orientation="horizontal">
 
     <FrameLayout
         android:id="@+id/item_check"
-        android:layout_width="30dp"
-        android:layout_height="34dp">
+        android:layout_width="24dp"
+        android:layout_height="32dp">
 
         <ImageView
             android:id="@+id/item_ring"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_gravity="center"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_gravity="center_vertical|start"
             android:contentDescription="Mark done"
             android:scaleType="fitCenter"
-            android:src="@drawable/widget_ring" />
+            android:src="@drawable/widget_checkbox" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/item_note"
-        android:layout_width="30dp"
-        android:layout_height="34dp"
+        android:layout_width="24dp"
+        android:layout_height="32dp"
         android:gravity="center"
         android:text="&#8801;"
         android:textSize="16sp"
