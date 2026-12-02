@@ -41,7 +41,29 @@ describe('planTaskReminders', () => {
       ],
       NOW,
     );
-    expect(plan.map((p) => p.task.title)).toEqual(['soon', 'tomorrow']);
+    expect(plan.filter((p) => p.followUp === 0).map((p) => p.task.title)).toEqual(['soon', 'tomorrow']);
+  });
+
+  it('adds up to three "still open, snooze?" follow-ups, 15 minutes apart, after each reminder', () => {
+    const plan = planTaskReminders([task({ title: 'rent', dueTime: '12:10' })], NOW);
+    expect(plan.map((p) => `${p.followUp}@${hm(p.at)}`)).toEqual(['0@9/29 12:10', '1@9/29 12:25', '2@9/29 12:40', '3@9/29 12:55']);
+  });
+
+  it('keeps the follow-ups of a reminder that has just rung, and drops those already past', () => {
+    // 10:50 reminder: it rang 10 minutes ago, so only the 11:05 and 11:20 follow-ups are still ahead.
+    const plan = planTaskReminders([task({ dueTime: '10:50' })], NOW);
+    expect(plan.map((p) => `${p.followUp}@${hm(p.at)}`)).toEqual(['1@9/29 11:05', '2@9/29 11:20', '3@9/29 11:35']);
+  });
+
+  it('a snooze moves the reminder and its follow-ups later', () => {
+    const until = new Date(2026, 8, 29, 11, 30).getTime();
+    const plan = planTaskReminders([task({ dueTime: '10:50', reminderSnoozedUntil: until })], NOW);
+    expect(plan.map((p) => `${p.followUp}@${hm(p.at)}`)).toEqual(['0@9/29 11:30', '1@9/29 11:45', '2@9/29 12:00', '3@9/29 12:15']);
+  });
+
+  it('notes get the reminder only; done tasks get nothing', () => {
+    const plan = planTaskReminders([task({ kind: 'note' }), task({ status: 'done' })], NOW);
+    expect(plan.map((p) => p.followUp)).toEqual([0]);
   });
 });
 

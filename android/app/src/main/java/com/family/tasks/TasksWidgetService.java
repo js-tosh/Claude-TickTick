@@ -1,0 +1,149 @@
+package com.family.tasks;
+
+import android.appwidget.AppWidgetManager;
+import android.content.Context;
+import android.content.Intent;
+import android.view.View;
+import android.widget.RemoteViews;
+import android.widget.RemoteViewsService;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Feeds the rows of the task widgets: tasks, with day headings in the next-7-days view. */
+public class TasksWidgetService extends RemoteViewsService {
+
+    @Override
+    public RemoteViewsFactory onGetViewFactory(Intent intent) {
+        return new Factory(getApplicationContext(), intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0), intent.getStringExtra("type"));
+    }
+
+    static final class Row {
+        boolean header;
+        String id = "";
+        String text = "";
+        String meta = "";
+        int priority;
+        boolean note;
+    }
+
+    static final class Factory implements RemoteViewsFactory {
+        private final Context context;
+        private final int widgetId;
+        private final String type;
+        private final List<Row> rows = new ArrayList<>();
+        private Widgets.Colors colors;
+
+        Factory(Context context, int widgetId, String type) {
+            this.context = context;
+            this.widgetId = widgetId;
+            this.type = type == null ? Widgets.TYPE_TASKS : type;
+        }
+
+        @Override
+        public void onCreate() {}
+
+        @Override
+        public void onDataSetChanged() {
+            rows.clear();
+            JSONObject data = WidgetStore.data(context);
+            colors = Widgets.Colors.of(context, data);
+            String key = Widgets.TYPE_WEEK.equals(type) ? "week" : WidgetStore.config(context, widgetId).optString("key", "inbox");
+            try {
+                if ("week".equals(key)) {
+                    JSONArray groups = data.optJSONArray("week");
+                    for (int g = 0; groups != null && g < groups.length(); g++) {
+                        JSONObject group = groups.getJSONObject(g);
+                        Row h = new Row();
+                        h.header = true;
+                        h.text = group.optString("label");
+                        rows.add(h);
+                        addTasks(group.optJSONArray("tasks"));
+                    }
+                } else {
+                    JSONObject views = data.optJSONObject("views");
+                    addTasks(views == null ? null : views.optJSONArray(key));
+                }
+            } catch (Exception ignored) {}
+        }
+
+        private void addTasks(JSONArray tasks) throws Exception {
+            for (int i = 0; tasks != null && i < tasks.length(); i++) {
+                JSONObject t = tasks.getJSONObject(i);
+                Row r = new Row();
+                r.id = t.optString("id");
+                r.text = t.optString("t");
+                r.meta = t.optString("m");
+                r.priority = t.optInt("p");
+                r.note = t.optInt("n") == 1;
+                rows.add(r);
+            }
+        }
+
+        @Override
+        public void onDestroy() {
+            rows.clear();
+        }
+
+        @Override
+        public int getCount() {
+            return rows.size();
+        }
+
+        @Override
+        public RemoteViews getViewAt(int position) {
+            if (position < 0 || position >= rows.size()) return null;
+            Row r = rows.get(position);
+            Widgets.Colors k = colors != null ? colors : Widgets.Colors.of(context, new JSONObject());
+            if (r.header) {
+                RemoteViews h = new RemoteViews(context.getPackageName(), R.layout.widget_week_header);
+                h.setTextViewText(R.id.header_text, r.text);
+                h.setTextColor(R.id.header_text, k.muted);
+                return h;
+            }
+            RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_task_item);
+            rv.setTextViewText(R.id.item_title, r.text);
+            rv.setTextColor(R.id.item_title, k.text);
+            if (r.meta.isEmpty()) {
+                rv.setViewVisibility(R.id.item_meta, View.GONE);
+            } else {
+                rv.setViewVisibility(R.id.item_meta, View.VISIBLE);
+                rv.setTextViewText(R.id.item_meta, r.meta);
+                rv.setTextColor(R.id.item_meta, k.muted);
+            }
+            rv.setOnClickFillInIntent(R.id.item_title_box, new Intent().putExtra("op", "open").putExtra("launchAction", "openTask").putExtra("taskId", r.id));
+            if (r.note) {
+                rv.setViewVisibility(R.id.item_check, View.GONE);
+                rv.setViewVisibility(R.id.item_note, View.VISIBLE);
+                rv.setTextColor(R.id.item_note, k.accent);
+            } else {
+                rv.setViewVisibility(R.id.item_note, View.GONE);
+                rv.setViewVisibility(R.id.item_check, View.VISIBLE);
+                rv.setInt(R.id.item_ring, "setColorFilter", k.priority(r.priority));
+                rv.setOnClickFillInIntent(R.id.item_check, new Intent().putExtra("op", "taskDone").putExtra("taskId", r.id));
+            }
+            return rv;
+        }
+
+        @Override
+        public RemoteViews getLoadingView() {
+            return null;
+        }
+
+        @Override
+        public int getViewTypeCount() {
+            return 2;
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public boolean hasStableIds() {
+            return false;
+        }
+    }
+}

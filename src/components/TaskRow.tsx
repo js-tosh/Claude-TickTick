@@ -1,7 +1,9 @@
 import type { List, Task } from '../db/types';
 import { formatDueLabel, formatTime, relativeBucket } from '../lib/dates';
-import { setTaskDone } from '../db/repo';
-import { BellIcon, ChevronIcon, NoteIcon, RepeatIcon } from './Icons';
+import { completeTask } from '../lib/complete';
+import { useLongPress } from '../lib/useLongPress';
+import { useUI } from '../state/ui';
+import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, RepeatIcon } from './Icons';
 
 interface Props {
   task: Task;
@@ -21,20 +23,27 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
   const done = task.status === 'done';
   const openSubs = subtasks.filter((s) => s.status === 'open').length;
   const bucket = task.dueDate ? relativeBucket(task.dueDate) : null;
+  const { selection, startSelection, toggleSelected } = useUI();
+  const selecting = selection?.kind === 'tasks';
+  const picked = selecting && selection.ids.includes(task.id);
+  const press = useLongPress(() => startSelection('tasks', task.id));
+  const activate = () => (selecting ? toggleSelected(task.id) : onSelect(task.id));
 
   return (
     <div
-      className={`task-row p${task.priority}${done ? ' done' : ''}${selected ? ' selected' : ''}`}
+      className={`task-row p${task.priority}${done ? ' done' : ''}${selected && !selecting ? ' selected' : ''}${picked ? ' picked' : ''}`}
       style={depth ? { paddingLeft: `${depth * 28 + 12}px` } : undefined}
-      onClick={() => onSelect(task.id)}
+      onClick={activate}
       role="button"
       tabIndex={0}
+      aria-pressed={selecting ? picked : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelect(task.id);
+          activate();
         }
       }}
+      {...press}
     >
       {subtasks.length > 0 ? (
         <button
@@ -52,7 +61,11 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
       ) : (
         <span className="expand-spacer" />
       )}
-      {task.kind === 'note' ? (
+      {selecting ? (
+        <span className={`sel-check${picked ? ' on' : ''}`} aria-hidden="true">
+          {picked && <CheckIcon size={14} />}
+        </span>
+      ) : task.kind === 'note' ? (
         <span className="note-badge" aria-label="Note">
           <NoteIcon size={16} />
         </span>
@@ -61,7 +74,7 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
           <input
             type="checkbox"
             checked={done}
-            onChange={(e) => setTaskDone(task.id, e.target.checked)}
+            onChange={(e) => completeTask(task.id, e.target.checked)}
             aria-label={done ? `Mark "${task.title}" not done` : `Complete "${task.title}"`}
           />
           <span className="checkbox" />

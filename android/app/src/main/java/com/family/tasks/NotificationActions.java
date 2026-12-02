@@ -11,6 +11,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
+import java.util.ArrayList;
+import java.util.Iterator;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -35,7 +37,9 @@ public class NotificationActions extends BroadcastReceiver {
     private static final String PREFS = "notification_actions";
     private static final String QUEUE = "queue";
     private static final String FOCUS_PLAN = "focusPlan";
-    private static final String SNOOZES = "snoozes";
+    private static final String TASK_POSTS = "taskPosts";
+    private static final String TASK_POST_COUNTER = "taskPostCounter";
+    private static final String TASK_ALARM_IDS = "taskAlarmIds";
 
     /** Focus alarm notifications posted from here (src/lib/notifications.ts keeps clear of them). */
     static final int NATIVE_FOCUS_ID = 1976;
@@ -44,8 +48,13 @@ public class NotificationActions extends BroadcastReceiver {
     static final long RING_GAP_MS = 20_000L;
     static final int RINGS = 3;
     static final int BREAK_MIN = 5;
-    static final int SNOOZE_MIN = 10;
-    static final int SNOOZE_ID_BASE = 20000;
+    /** Reminders, snoozes and follow-ups posted from here (the app's own scheduling uses 10000-19999 and 30000-39999). */
+    static final int NATIVE_TASK_ID_BASE = 23000;
+    static final String TASK_CHANNEL = "task-reminders";
+    static final int QUICK_SNOOZE_MIN = 15;
+    /** Up to this many "still open, snooze?" follow-ups, this far apart (src/lib/taskReminders.ts). */
+    static final int FOLLOW_UPS = 3;
+    static final long FOLLOW_UP_MS = 15 * 60_000L;
 
     // -------------------------------------------------------------------------
 
@@ -127,7 +136,18 @@ public class NotificationActions extends BroadcastReceiver {
             String actionId = a.optString("id");
             PendingIntent pi;
             if (a.optBoolean("open", false)) {
-                pi = openApp(c, id * 10 + k);
+                pi = openApp(c, id * 10 + k, extra.optString("kind"), extra.optString("taskId"));
+            } else if (a.optBoolean("dialog", false)) {
+                // The "Snooze…" list is an activity: Android 12+ doesn't let a button start one from a receiver.
+                Intent d = new Intent(c, SnoozeActivity.class).setAction(ACTION_BUTTON + ":dialog:" + id);
+                d.putExtra("notifId", id);
+                d.putExtra("taskId", extra.optString("taskId"));
+                d.putExtra("title", extra.optString("title"));
+                d.putExtra("note", extra.optBoolean("note", false));
+                JSONArray later = extra.optJSONArray("followIds");
+                d.putExtra("followIds", later == null ? "[]" : later.toString());
+                d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
+                pi = PendingIntent.getActivity(c, id * 10 + 7, d, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
             } else {
                 Intent i = new Intent(c, NotificationActions.class).setAction(ACTION_BUTTON + ":" + id + ":" + actionId);
                 i.putExtra("id", id);
@@ -141,8 +161,16 @@ public class NotificationActions extends BroadcastReceiver {
     }
 
     private static PendingIntent openApp(Context c, int requestCode) {
+        return openApp(c, requestCode, null, null);
+    }
+
+    /** Launch the app; for a task reminder, straight to that task (the app reads "launchAction"). */
+    static PendingIntent openApp(Context c, int requestCode, String kind, String taskId) {
         Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (launch == null) launch = new Intent(c, MainActivity.class);
+        if ("task".equals(kind) && taskId != null && !taskId.isEmpty()) {
+            launch.putExtra("launchAction", "openTask").putExtra("taskId", taskId);
+        }
         launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return PendingIntent.getActivity(c, requestCode, launch, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
     }
@@ -161,15 +189,12 @@ public class NotificationActions extends BroadcastReceiver {
             statusButton(c, actionId, now);
             return;
         }
-        if ("task".equals(kind) && "snooze".equals(actionId)) {
-            snooze(c, id, extra.optString("taskId"));
-            return; // nothing for the app to do
+        if ("task".equals(kind)) {
+            taskButton(c, id, actionId, extra, item, now);
+            return;
         }
         nm(c).cancel(id);
-        if ("task".equals(kind)) {
-            cancelSnooze(c, extra.optString("taskId"));
-            item.put("taskId", extra.optString("taskId"));
-        } else if ("habit".equals(kind)) {
+        if ("habit".equals(kind)) {
             item.put("habitId", extra.optString("habitId")).put("date", extra.optString("date"));
         } else if ("focus".equals(kind)) {
             item.put("timerId", extra.optString("timerId"));
@@ -199,34 +224,202 @@ public class NotificationActions extends BroadcastReceiver {
         return q;
     }
 
-    // ---- Snooze -------------------------------------------------------------
+    // ---- Task reminders: Mark done, Snooze, and the "still open?" follow-ups ----
 
-    private void snooze(Context c, int id, String taskId) throws Exception {
-        StatusBarNotification sbn = active(c, id);
+    /** Mark done or a quick snooze, pressed on a reminder or follow-up notification. */
+    private void taskButton(Context c, int id, String actionId, JSONObject extra, JSONObject item, long now) throws Exception {
+        String taskId = extra.optString("taskId");
+        // Whatever was still to come for this reminder (follow-ups) is over: it was dealt with.
+        cancelAnyPosts(c, extra.optJSONArray("followIds"));
+        cancelTaskAlarms(c, taskId);
         nm(c).cancel(id);
-        if (sbn == null) return;
-        int snoozeId = SNOOZE_ID_BASE + (int) ((System.currentTimeMillis() / 1000) % 1000);
-        Notification n = sbn.getNotification();
-        n.flags &= ~Notification.FLAG_ONLY_ALERT_ONCE; // ring again when it comes back
-        schedulePost(c, snoozeId, System.currentTimeMillis() + SNOOZE_MIN * 60_000L, n);
-        if (taskId != null && !taskId.isEmpty()) {
-            JSONObject map = new JSONObject(prefs(c).getString(SNOOZES, "{}"));
-            map.put(taskId, snoozeId);
-            prefs(c).edit().putString(SNOOZES, map.toString()).apply();
+        cancelSnooze(c, taskId);
+        item.put("taskId", taskId);
+        if ("snooze".equals(actionId)) {
+            item.put("until", snoozeTask(c, taskId, extra.optString("title", "Task"), QUICK_SNOOZE_MIN, extra.optBoolean("note", false), now));
+        }
+        enqueue(c, item);
+        FocusAlarmPlugin.emitQueued();
+    }
+
+    /** "Snooze…" list: 15 min, 30 min, 1 hour or 1 day (see SnoozeActivity). */
+    static void snoozeFromDialog(Context c, int notifId, String taskId, String title, String followIdsJson, boolean note, int minutes) {
+        try {
+            long now = System.currentTimeMillis();
+            cancelAnyPosts(c, new JSONArray(followIdsJson));
+            cancelTaskAlarms(c, taskId);
+            nm(c).cancel(notifId);
+            cancelSnooze(c, taskId);
+            long until = snoozeTask(c, taskId, title, minutes, note, now);
+            enqueue(c, new JSONObject().put("at", now).put("kind", "task").put("actionId", "snooze").put("taskId", taskId).put("until", until));
+            FocusAlarmPlugin.emitQueued();
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Ring the task again in `minutes`, then ask "still open, snooze?" up to
+     * three times, 15 minutes apart (notes: the reminder only). Posted here so
+     * it works with the app closed; the app plans the same itself when it runs
+     * and then removes these (FocusAlarmPlugin.cancelNativeTaskPosts).
+     */
+    private static long snoozeTask(Context c, String taskId, String title, int minutes, boolean note, long now) throws Exception {
+        long until = now + minutes * 60_000L;
+        int count = note ? 1 : 1 + FOLLOW_UPS;
+        int[] ids = nextTaskPostIds(c, count);
+        for (int k = 0; k < count; k++) {
+            JSONArray later = new JSONArray();
+            for (int j = k + 1; j < count; j++) later.put(ids[j]);
+            schedulePost(c, ids[k], until + k * FOLLOW_UP_MS, taskNotification(c, ids[k], taskId, title, k, later, note));
+        }
+        rememberTaskPosts(c, taskId, ids);
+        return until;
+    }
+
+    private static Notification taskNotification(Context c, int id, String taskId, String title, int followUp, JSONArray later, boolean note) throws Exception {
+        JSONObject extra = new JSONObject().put("kind", "task").put("taskId", taskId).put("title", title).put("note", note).put("followIds", later);
+        JSONArray actions = new JSONArray();
+        if (!note) actions.put(new JSONObject().put("id", "done").put("title", "Mark done"));
+        actions.put(new JSONObject().put("id", "snooze").put("title", "Snooze " + QUICK_SNOOZE_MIN + " min"));
+        if (followUp > 0) actions.put(new JSONObject().put("id", "snoozeMore").put("title", "Snooze…").put("dialog", true));
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(c, TASK_CHANNEL)
+            : new Notification.Builder(c);
+        b.setSmallIcon(R.drawable.ic_stat_tasks)
+            .setColor(Color.parseColor("#4772fa"))
+            .setContentTitle(followUp > 0 ? "Still to do: " + title : title)
+            .setContentText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : "Snoozed reminder")
+            .setStyle(new Notification.BigTextStyle().bigText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : "Snoozed reminder"))
+            .setAutoCancel(true)
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setContentIntent(openApp(c, id, "task", taskId))
+            .setActions(buttons(c, id, actions, extra));
+        return b.build();
+    }
+
+    private static synchronized int[] nextTaskPostIds(Context c, int n) {
+        SharedPreferences p = prefs(c);
+        int counter = p.getInt(TASK_POST_COUNTER, 0);
+        int[] ids = new int[n];
+        for (int i = 0; i < n; i++) ids[i] = NATIVE_TASK_ID_BASE + ((counter + i) % 1000);
+        p.edit().putInt(TASK_POST_COUNTER, (counter + n) % 1000).apply();
+        return ids;
+    }
+
+    private static synchronized void rememberTaskPosts(Context c, String taskId, int[] ids) throws Exception {
+        JSONObject map = new JSONObject(prefs(c).getString(TASK_POSTS, "{}"));
+        JSONArray list = map.optJSONArray(taskId);
+        if (list == null) list = new JSONArray();
+        for (int id : ids) list.put(id);
+        map.put(taskId, list);
+        prefs(c).edit().putString(TASK_POSTS, map.toString()).apply();
+    }
+
+    /** The task was completed, deleted or snoozed again: drop what was posted natively for it. */
+    static synchronized void cancelSnooze(Context c, String taskId) {
+        try {
+            JSONObject map = new JSONObject(prefs(c).getString(TASK_POSTS, "{}"));
+            cancelAnyPosts(c, map.optJSONArray(taskId));
+            map.remove(taskId);
+            prefs(c).edit().putString(TASK_POSTS, map.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * From the app: every notification id it scheduled for each task (the
+     * reminder and its follow-ups), {taskId: [ids]}. Lets a button or widget
+     * that completes a task cancel everything still to come for it.
+     */
+    static void setTaskAlarmIds(Context c, String json) {
+        prefs(c).edit().putString(TASK_ALARM_IDS, json == null ? "{}" : json).apply();
+    }
+
+    static void cancelTaskAlarms(Context c, String taskId) {
+        try {
+            JSONObject map = new JSONObject(prefs(c).getString(TASK_ALARM_IDS, "{}"));
+            cancelAnyPosts(c, map.optJSONArray(taskId));
+        } catch (Exception ignored) {}
+    }
+
+    /** Mark done, pressed on a home-screen widget (nothing opens). */
+    static void completeFromWidget(Context c, String taskId) {
+        try {
+            cancelTaskAlarms(c, taskId);
+            cancelSnooze(c, taskId);
+            long now = System.currentTimeMillis();
+            enqueue(c, new JSONObject().put("at", now).put("kind", "task").put("actionId", "done").put("taskId", taskId));
+            WidgetStore.removeTask(c, taskId);
+            FocusAlarmPlugin.emitQueued();
+            Widgets.updateAll(c);
+        } catch (Exception ignored) {}
+    }
+
+    /** Check in, pressed on the habits widget. */
+    static void checkInFromWidget(Context c, String habitId) {
+        try {
+            String date = WidgetStore.data(c).optString("today", "");
+            if (date.isEmpty()) return;
+            long now = System.currentTimeMillis();
+            enqueue(c, new JSONObject().put("at", now).put("kind", "habit").put("actionId", "checkIn").put("habitId", habitId).put("date", date));
+            WidgetStore.markHabitDone(c, habitId);
+            FocusAlarmPlugin.emitQueued();
+            Widgets.updateAll(c);
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Pause, Resume, End, Start break, Skip break or Start focus, pressed on the
+     * focus widget. The same as the buttons on the timer notification.
+     */
+    static void focusButton(Context c, String actionId) {
+        try {
+            long now = System.currentTimeMillis();
+            if ("pause".equals(actionId) || "resume".equals(actionId) || "end".equals(actionId)) {
+                statusButton(c, actionId, now);
+            } else if ("confirm".equals(actionId) || "skipBreak".equals(actionId)) {
+                JSONObject st = json(c, FOCUS_STATUS);
+                String timerId = st == null ? "" : st.optString("timerId");
+                startNextFocusPhase(c, "skipBreak".equals(actionId), now);
+                enqueue(c, new JSONObject().put("at", now).put("kind", "focus").put("actionId", actionId).put("timerId", timerId));
+                FocusAlarmPlugin.emitQueued();
+            }
+        } catch (Exception ignored) {}
+        Widgets.updateAll(c);
+    }
+
+    /** The timer notification's state, for the focus widget; null when no session runs. */
+    static JSONObject focusStatus(Context c) {
+        return json(c, FOCUS_STATUS);
+    }
+
+    /** The app is about to plan every reminder itself: drop all of those posted from here. */
+    static synchronized void cancelAllTaskPosts(Context c) {
+        try {
+            JSONObject map = new JSONObject(prefs(c).getString(TASK_POSTS, "{}"));
+            ArrayList<String> keys = new ArrayList<>();
+            Iterator<String> it = map.keys();
+            while (it.hasNext()) keys.add(it.next());
+            for (String k : keys) cancelAnyPosts(c, map.optJSONArray(k));
+        } catch (Exception ignored) {}
+        prefs(c).edit().remove(TASK_POSTS).apply();
+    }
+
+    /** Cancel notifications by id whoever scheduled them: this class, or the notification plugin. */
+    private static void cancelAnyPosts(Context c, JSONArray ids) {
+        if (ids == null) return;
+        for (int k = 0; k < ids.length(); k++) {
+            int id = ids.optInt(k, -1);
+            if (id < 0) continue;
+            cancelPost(c, id);
+            cancelPluginAlarm(c, id);
+            nm(c).cancel(id);
         }
     }
 
-    /** A task was completed or deleted: drop a snoozed reminder still waiting for it. */
-    static void cancelSnooze(Context c, String taskId) {
-        try {
-            JSONObject map = new JSONObject(prefs(c).getString(SNOOZES, "{}"));
-            if (!map.has(taskId)) return;
-            int snoozeId = map.getInt(taskId);
-            cancelPost(c, snoozeId);
-            nm(c).cancel(snoozeId);
-            map.remove(taskId);
-            prefs(c).edit().putString(SNOOZES, map.toString()).apply();
-        } catch (Exception ignored) {}
+    /** The notification plugin's alarm for `id` (its receiver is keyed by the id as request code). */
+    private static void cancelPluginAlarm(Context c, int id) {
+        int flags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+        Intent i = new Intent().setClassName(c, "com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher");
+        cancelAlarm(c, PendingIntent.getBroadcast(c, id, i, flags));
     }
 
     // ---- Posting a prepared notification later -----------------------------
@@ -379,6 +572,7 @@ public class NotificationActions extends BroadcastReceiver {
             stopAllFocusAlarms(c);
             prefs(c).edit().remove(FOCUS_STATUS).remove(FOCUS_PLAN).apply();
             nm(c).cancel(STATUS_ID);
+            Widgets.updateAll(c);
         } else {
             return;
         }
@@ -391,6 +585,7 @@ public class NotificationActions extends BroadcastReceiver {
         if (st == null) {
             prefs(c).edit().remove(FOCUS_STATUS).remove(FOCUS_PLAN).apply();
             nm(c).cancel(STATUS_ID);
+            Widgets.updateAll(c);
             return;
         }
         showStatus(c, st);
@@ -413,6 +608,7 @@ public class NotificationActions extends BroadcastReceiver {
 
     private static void showStatus(Context c, JSONObject st) {
         prefs(c).edit().putString(FOCUS_STATUS, st.toString()).apply();
+        Widgets.updateAll(c);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm(c).getNotificationChannel(STATUS_CHANNEL) == null) {
                 android.app.NotificationChannel ch = new android.app.NotificationChannel(
@@ -507,11 +703,7 @@ public class NotificationActions extends BroadcastReceiver {
 
     /** Cancel the notification plugin's pending focus alarms (ids 1000–1975), as its own cancel() does. */
     private static void cancelPluginFocusAlarms(Context c) {
-        int flags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-        for (int id = FocusRingReceiver.FOCUS_ID_MIN; id < NATIVE_FOCUS_ID; id++) {
-            Intent i = new Intent().setClassName(c, "com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher");
-            cancelAlarm(c, PendingIntent.getBroadcast(c, id, i, flags));
-        }
+        for (int id = FocusRingReceiver.FOCUS_ID_MIN; id < NATIVE_FOCUS_ID; id++) cancelPluginAlarm(c, id);
         for (StatusBarNotification sbn : nm(c).getActiveNotifications()) {
             if (sbn.getId() >= FocusRingReceiver.FOCUS_ID_MIN && sbn.getId() <= FocusRingReceiver.FOCUS_ID_MAX) nm(c).cancel(sbn.getTag(), sbn.getId());
         }

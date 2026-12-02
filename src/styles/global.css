@@ -3291,3 +3291,93 @@ button.session-main:hover {
   width: 14px;
   height: 20px;
 }
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.switch-row > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ===========================================================================
+   Long-press selection (tasks and lists): pick several, then Move or Delete
+=========================================================================== */
+.task-row,
+.matrix-row,
+.nav-item {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sel-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  color: var(--accent-text);
+}
+.sel-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.task-row.picked,
+.matrix-row.picked,
+.nav-row.picked {
+  background: var(--accent-soft);
+}
+.selection-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + var(--sab));
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.selection-count {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection-bar .btn {
+  flex: none;
+  padding-inline: 10px;
+}
+.shell.selecting .fab {
+  display: none !important;
+}
+
+.snooze-task {
+  margin: 0 0 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.snooze-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.link-btn {
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}

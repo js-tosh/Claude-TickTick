@@ -10,10 +10,12 @@ export interface AlarmSound {
 export interface Settings {
   focusMin: FocusMinutes;
   alarmSound: AlarmSound | null;
+  /** A short "ting" when a task is ticked off. */
+  completeSound: boolean;
 }
 
 const KEY = 'tt.settings';
-const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null };
+const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true };
 
 function load(): Settings {
   try {
@@ -23,7 +25,7 @@ function load(): Settings {
     const focusMin = (FOCUS_MIN_OPTIONS as readonly number[]).includes(v.focusMin ?? 0) ? (v.focusMin as FocusMinutes) : FOCUS_MIN;
     const alarmSound =
       v.alarmSound && typeof v.alarmSound.uri === 'string' && typeof v.alarmSound.title === 'string' ? v.alarmSound : null;
-    return { focusMin, alarmSound };
+    return { focusMin, alarmSound, completeSound: v.completeSound !== false };
   } catch {
     return defaults;
   }

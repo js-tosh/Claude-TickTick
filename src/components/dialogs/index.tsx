@@ -3,7 +3,9 @@ import { useUI } from '../../state/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FolderDialog } from './FolderDialog';
 import { ListDialog } from './ListDialog';
+import { MoveListsDialog, MoveTasksDialog } from './MoveDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { SnoozeDialog } from './SnoozeDialog';
 import { TagDialog } from './TagDialog';
 
 interface Props {
@@ -24,6 +26,12 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
       return (
         <ListDialog list={lists.find((l) => l.id === dialog.listId)} folders={folders} defaultFolderId={dialog.folderId} location={dialog.location} />
       );
+    case 'moveTasks':
+      return <MoveTasksDialog ids={dialog.ids} lists={lists} folders={folders} />;
+    case 'moveLists':
+      return <MoveListsDialog ids={dialog.ids} lists={lists} folders={folders} />;
+    case 'snooze':
+      return <SnoozeDialog taskId={dialog.taskId} />;
     case 'tag':
       return <TagDialog tag={dialog.tag} />;
     case 'settings':

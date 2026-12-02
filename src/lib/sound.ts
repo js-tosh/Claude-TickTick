@@ -14,6 +14,24 @@ export function unlockAudio(): void {
   }
 }
 
+/**
+ * The soft "ting" when a task is ticked off: two quick rising notes with a
+ * bright, fast-fading tail. Called from the tap that completes the task, so
+ * the audio context can be started right here.
+ */
+export function playTick(): void {
+  try {
+    unlockAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.01;
+    beep(ctx, 988, t, 0.16, 0.22);
+    beep(ctx, 1319, t + 0.07, 0.34, 0.26);
+    beep(ctx, 2637, t + 0.07, 0.18, 0.06); // a little sparkle on top
+  } catch {
+    /* no sound is fine */
+  }
+}
+
 export type Chime = 'focusEnd' | 'breakEnd' | 'done';
 
 const PATTERNS: Record<Chime, number[]> = {
@@ -40,13 +58,13 @@ export function playChime(kind: Chime): void {
   }
 }
 
-function beep(c: AudioContext, freq: number, at: number, dur: number): void {
+function beep(c: AudioContext, freq: number, at: number, dur: number, volume = 0.35): void {
   const osc = c.createOscillator();
   const gain = c.createGain();
   osc.type = 'sine';
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(gain).connect(c.destination);
   osc.start(at);

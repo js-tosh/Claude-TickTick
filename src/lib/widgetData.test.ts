@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import type { Folder, Habit, HabitLog, List, Task } from '../db/types';
+import { buildWidgetData } from './widgetData';
+
+const TODAY = '2026-12-02'; // a Wednesday
+let n = 0;
+const task = (p: Partial<Task>): Task => ({
+  id: `t${++n}`, listId: 'inbox', parentId: null, title: 'x', notes: '', status: 'open', completedAt: null,
+  dueDate: null, dueTime: null, priority: 0, tags: [], repeat: 'none', reminderMinutes: null, reminderTime: null,
+  sortOrder: n, createdAt: 0, updatedAt: 0, ...p,
+});
+const list = (p: Partial<List>): List => ({ id: 'l', name: 'L', folderId: null, color: null, sortOrder: 0, isInbox: false, createdAt: 0, updatedAt: 0, ...p });
+const folder = (p: Partial<Folder>): Folder => ({ id: 'f', name: 'F', sortOrder: 0, collapsed: false, createdAt: 0, updatedAt: 0, ...p });
+const habit = (p: Partial<Habit>): Habit => ({
+  id: 'h1', name: 'Read', icon: '📚', color: '#fff', frequency: { type: 'interval', every: 1 }, goal: { type: 'all' },
+  startDate: '2026-11-01', goalDays: null, section: 'others', reminders: [], constantReminder: false, sortOrder: 0, createdAt: 0, updatedAt: 0, ...p,
+});
+const log = (habitId: string, date: string, value = 1): HabitLog => ({ id: `${habitId}:${date}`, habitId, date, value, note: '', updatedAt: 0 });
+
+const base = {
+  habits: [], habitLogs: [], today: TODAY, palette: 'mellow' as const, theme: 'system' as const, focusMin: 25, lastActivity: 'Math',
+  now: new Date(2026, 11, 2, 10, 0),
+};
+
+describe('buildWidgetData: task views', () => {
+  const lists = [list({ id: 'inbox', name: 'Inbox', isInbox: true }), list({ id: 'work', name: 'Work', folderId: 'f1' }), list({ id: 'home', name: 'Home' })];
+  const folders = [folder({ id: 'f1', name: 'Jobs' })];
+  const tasks = [
+    task({ id: 'a', title: 'Overdue', dueDate: '2026-12-01' }),
+    task({ id: 'b', title: 'Today 3pm', dueDate: TODAY, dueTime: '15:00', priority: 5 }),
+    task({ id: 'c', title: 'Friday', dueDate: '2026-12-04', listId: 'work' }),
+    task({ id: 'd', title: 'Far', dueDate: '2026-12-20', listId: 'home' }),
+    task({ id: 'e', title: 'Someday', listId: 'home' }),
+    task({ id: 'f', title: 'Done', status: 'done', dueDate: TODAY }),
+    task({ id: 'g', title: 'Sub', parentId: 'b', dueDate: TODAY }),
+  ];
+  const data = buildWidgetData({ ...base, tasks, lists, folders });
+  const ids = (k: string) => data.views[k].map((t) => t.id);
+
+  it('builds Inbox, Today (with overdue), Next 7 days and All from open top-level tasks', () => {
+    expect(ids('inbox')).toEqual(['a', 'b']);
+    expect(ids('today')).toEqual(['a', 'b']);
+    expect(ids('week')).toEqual(['a', 'b', 'c']);
+    expect(ids('all')).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('builds a view for every list and folder', () => {
+    expect(ids('list:work')).toEqual(['c']);
+    expect(ids('list:home')).toEqual(['d', 'e']);
+    expect(ids('folder:f1')).toEqual(['c']);
+  });
+
+  it('groups the next 7 days: Overdue first, then each day', () => {
+    expect(data.week.map((g) => g.label)).toEqual(['Overdue', 'Today · Wednesday, Dec 2', 'Friday, Dec 4']);
+    expect(data.week[1].tasks[0]).toMatchObject({ id: 'b', p: 5, m: 'Today 3:00 PM' });
+  });
+
+  it('carries where lists live so the widget can group them as Local / Cloud / Shared', () => {
+    expect(data.lists.find((l) => l.id === 'work')).toMatchObject({ folderId: 'f1', location: 'local' });
+    expect(data.folders).toEqual([{ id: 'f1', name: 'Jobs', location: 'local' }]);
+  });
+
+  it('marks notes, so the widget shows no check circle for them', () => {
+    const withNote = buildWidgetData({ ...base, tasks: [task({ id: 'n1', kind: 'note', title: 'Bogota' })], lists, folders });
+    expect(withNote.views.inbox[0].n).toBe(1);
+  });
+});
+
+describe('buildWidgetData: habits', () => {
+  const lists = [list({ id: 'inbox', isInbox: true })];
+  it('shows today, the streak and the last 7 days as dots', () => {
+    const logs = ['2026-11-30', '2026-12-01', TODAY].map((d) => log('h1', d));
+    const data = buildWidgetData({ ...base, tasks: [], lists, folders: [], habits: [habit({})], habitLogs: logs });
+    expect(data.habits[0]).toMatchObject({ id: 'h1', done: true, off: false, streak: 3 });
+    expect(data.habits[0].sub).toBe('○○○○●●●  🔥 3');
+    expect(data.habitSummary).toEqual({ done: 1, total: 1 });
+  });
+
+  it('counts only habits scheduled today, and keeps an amount goal partly done', () => {
+    const rest = habit({ id: 'h2', name: 'Run', frequency: { type: 'weekdays', days: [0, 6] } }); // weekends only
+    const water = habit({ id: 'h3', name: 'Water', goal: { type: 'amount', amount: 8, unit: 'glasses' } });
+    const data = buildWidgetData({ ...base, tasks: [], lists, folders: [], habits: [rest, water], habitLogs: [log('h3', TODAY, 3)] });
+    expect(data.habits.find((h) => h.id === 'h2')).toMatchObject({ off: true, done: false });
+    expect(data.habits.find((h) => h.id === 'h3')).toMatchObject({ done: false, value: 3, goal: 8 });
+    expect(data.habitSummary).toEqual({ done: 0, total: 1 });
+  });
+});

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
-import type { Folder, ItemKind, List, Location, Priority, Repeat, Task } from '../db/types';
-import { CLOUD_READY } from '../lib/cloud';
-import { ALL_DAY_REMINDER_TIME, ITEM_KINDS, LOCATIONS, NEW_TASK_TITLE, PRIORITIES, isNote, locationOf, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
+import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
+import { ALL_DAY_REMINDER_TIME, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
 import { notificationPermission } from '../lib/notifications';
 import { isNative } from '../lib/platform';
-import { createTask, deleteTask, setTaskDone, updateTask } from '../db/repo';
+import { createTask, deleteTask, updateTask } from '../db/repo';
+import { completeTask } from '../lib/complete';
 import { useSubtasks, useTask } from '../hooks/useData';
 import { addDaysKey, todayKey } from '../lib/dates';
 import { useUI } from '../state/ui';
 import { BackgroundNotice } from './BackgroundNotice';
+import { PlacePicker } from './PlacePicker';
 import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon } from './Icons';
 
 interface Props {
@@ -88,7 +89,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
               <input
                 type="checkbox"
                 checked={task.status === 'done'}
-                onChange={(e) => setTaskDone(task.id, e.target.checked)}
+                onChange={(e) => completeTask(task.id, e.target.checked)}
                 aria-label={task.status === 'done' ? 'Mark not done' : 'Mark done'}
               />
               <span className="checkbox" />
@@ -341,6 +342,14 @@ function ReminderEditor({ task }: { task: Task }) {
       )}
       {!task.dueDate && <span className="muted small">Set a due date first.</span>}
       {task.dueDate && value !== null && !isNative && <span className="muted small">Reminders ring in the Android app.</span>}
+      {task.reminderSnoozedUntil && task.reminderSnoozedUntil > Date.now() && task.status === 'open' && (
+        <span className="muted small">
+          Snoozed until {new Date(task.reminderSnoozedUntil).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.{' '}
+          <button type="button" className="link-btn" onClick={() => void updateTask(task.id, { reminderSnoozedUntil: null })}>
+            Cancel snooze
+          </button>
+        </span>
+      )}
       {task.dueDate && value !== null && task.status === 'open' && <BackgroundNotice />}
     </div>
   );
@@ -434,7 +443,7 @@ function SubtaskEditor({ task, subtasks }: { task: Task; subtasks: Task[] }) {
             <input
               type="checkbox"
               checked={s.status === 'done'}
-              onChange={(e) => setTaskDone(s.id, e.target.checked)}
+              onChange={(e) => completeTask(s.id, e.target.checked)}
               aria-label={`Complete subtask ${s.title}`}
             />
             <span className="checkbox" />
@@ -498,63 +507,12 @@ function SubtaskTitle({ sub }: { sub: Task }) {
  * folder in that place, then a list in that folder. Picking the list moves it.
  */
 function PlaceEditor({ task, lists, folders }: { task: Task; lists: List[]; folders: Folder[] }) {
-  const current = lists.find((l) => l.id === task.listId);
-  const [location, setLocation] = useState<Location>(current ? locationOf(current) : 'local');
-  const [folderId, setFolderId] = useState<string>(current?.folderId ?? '');
-
-  const placeFolders = folders.filter((f) => locationOf(f) === location);
-  const placeLists = lists.filter((l) => locationOf(l) === location && (l.folderId ?? '') === folderId);
-  const inChoice = placeLists.some((l) => l.id === task.listId);
-
   return (
     <div className="field place-editor">
       <span className="field-label">
         <MoveIcon size={16} /> Move to
       </span>
-      <div className="place-grid">
-        <label className="place-cell">
-          <span className="place-label">Location</span>
-          <select
-            value={location}
-            onChange={(e) => {
-              setLocation(e.target.value as Location);
-              setFolderId('');
-            }}
-          >
-            {LOCATIONS.map((l) => (
-              <option key={l.id} value={l.id} disabled={l.id !== 'local' && !CLOUD_READY}>
-                {l.label}
-                {l.id !== 'local' && !CLOUD_READY ? ' (sign-in coming soon)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="place-cell">
-          <span className="place-label">Folder</span>
-          <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-            <option value="">No folder</option>
-            {placeFolders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="place-cell wide">
-          <span className="place-label">List</span>
-          <select
-            value={inChoice ? task.listId : ''}
-            onChange={(e) => e.target.value && void updateTask(task.id, { listId: e.target.value })}
-          >
-            {!inChoice && <option value="">{placeLists.length ? 'Choose a list…' : 'No lists here yet'}</option>}
-            {placeLists.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <PlacePicker lists={lists} folders={folders} value={task.listId} onChange={(listId) => void updateTask(task.id, { listId })} />
     </div>
   );
 }

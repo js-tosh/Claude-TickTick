@@ -4,9 +4,11 @@ import type { Counts, TagInfo } from '../hooks/useData';
 import { useUI, type View } from '../state/ui';
 import { deleteFolder, deleteList, updateFolder } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
+import { useLongPress } from '../lib/useLongPress';
 import {
   AllIcon,
   ChevronIcon,
+  CheckIcon,
   CloseIcon,
   DoneIcon,
   FolderIcon,
@@ -50,12 +52,31 @@ function NavItem({ v, icon, label, count }: { v: View; icon: ReactNode; label: s
 }
 
 function ListRow({ list, nested, count, onDelete }: { list: List; nested?: boolean; count: number; onDelete: (l: List) => void }) {
-  const { view, setView, openDialog } = useUI();
+  const { view, setView, openDialog, selection, startSelection, toggleSelected } = useUI();
   const active = sameView(view, { kind: 'list', listId: list.id });
+  const selecting = selection?.kind === 'lists';
+  const picked = selecting && selection.ids.includes(list.id);
+  const press = useLongPress(() => startSelection('lists', list.id));
   return (
-    <div className={`nav-row${nested ? ' nested' : ''}`}>
-      <button type="button" className={`nav-item${active ? ' active' : ''}`} onClick={() => setView({ kind: 'list', listId: list.id })}>
-        <span className="nav-icon">{list.color ? <span className="list-dot" style={{ background: list.color }} /> : <ListIcon />}</span>
+    <div className={`nav-row${nested ? ' nested' : ''}${picked ? ' picked' : ''}`}>
+      <button
+        type="button"
+        className={`nav-item${active && !selecting ? ' active' : ''}`}
+        onClick={() => (selecting ? toggleSelected(list.id) : setView({ kind: 'list', listId: list.id }))}
+        aria-pressed={selecting ? picked : undefined}
+        {...press}
+      >
+        <span className="nav-icon">
+          {selecting ? (
+            <span className={`sel-check${picked ? ' on' : ''}`} aria-hidden="true">
+              {picked && <CheckIcon size={14} />}
+            </span>
+          ) : list.color ? (
+            <span className="list-dot" style={{ background: list.color }} />
+          ) : (
+            <ListIcon />
+          )}
+        </span>
         <span className="nav-label">{list.name}</span>
         {count > 0 && <span className="nav-count">{count}</span>}
       </button>

@@ -45,6 +45,29 @@ public class FocusAlarmPlugin extends Plugin {
         instance = this;
     }
 
+    /** What the app was opened to do (from a widget or a notification), until the app has read it. */
+    private static JSObject pendingLaunch;
+
+    /** Called by MainActivity for every intent that opens the app. */
+    static void onLaunchIntent(android.content.Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra("launchAction");
+        if (action == null || action.isEmpty()) return;
+        JSObject launch = new JSObject();
+        launch.put("action", action);
+        String taskId = intent.getStringExtra("taskId");
+        String habitId = intent.getStringExtra("habitId");
+        if (taskId != null) launch.put("taskId", taskId);
+        if (habitId != null) launch.put("habitId", habitId);
+        // Read once: opening the app again (or rotating it) must not repeat it.
+        intent.removeExtra("launchAction");
+        intent.removeExtra("taskId");
+        intent.removeExtra("habitId");
+        pendingLaunch = launch;
+        FocusAlarmPlugin p = instance;
+        if (p != null) p.notifyListeners("launchAction", launch, true);
+    }
+
     /** Tell the app (if it is running) that notification buttons queued changes for it. */
     static void emitQueued() {
         FocusAlarmPlugin p = instance;
@@ -267,6 +290,41 @@ public class FocusAlarmPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("actions", NotificationActions.takeQueue(getContext()));
         call.resolve(result);
+    }
+
+    /** What the app was opened to do, if anything (a widget button, a task reminder): returned once. */
+    @PluginMethod
+    public void takeLaunchAction(PluginCall call) {
+        JSObject result = new JSObject();
+        if (pendingLaunch != null) result.put("launch", pendingLaunch);
+        pendingLaunch = null;
+        call.resolve(result);
+    }
+
+    /** The app's snapshot for the home-screen widgets (tasks per view, habits, palette). */
+    @PluginMethod
+    public void setWidgetData(PluginCall call) {
+        String json = call.getString("json");
+        if (json != null) {
+            WidgetStore.save(getContext(), json);
+            Widgets.updateAll(getContext());
+        }
+        call.resolve();
+    }
+
+    /** Every notification id planned per task, {taskId: [ids]}. */
+    @PluginMethod
+    public void setTaskAlarmIds(PluginCall call) {
+        JSObject ids = call.getObject("ids");
+        NotificationActions.setTaskAlarmIds(getContext(), ids == null ? "{}" : ids.toString());
+        call.resolve();
+    }
+
+    /** The app is about to plan task reminders itself: drop those posted from a watch or lock screen. */
+    @PluginMethod
+    public void cancelNativeTaskPosts(PluginCall call) {
+        NotificationActions.cancelAllTaskPosts(getContext());
+        call.resolve();
     }
 
     @PluginMethod

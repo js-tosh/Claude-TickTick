@@ -6,7 +6,7 @@
  */
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { Habit, Task } from '../db/types';
-import { planTaskReminders, TASK_HORIZON_DAYS } from './taskReminders';
+import { FOLLOW_UPS, planTaskReminders, QUICK_SNOOZE_MIN, TASK_HORIZON_DAYS, type PlannedTaskReminder } from './taskReminders';
 import { formatDueLabel } from './dates';
 import { FocusAlarm, type ButtonFix, type ButtonFixGroup, type FocusPlan } from './focusAlarmPlugin';
 import { BREAK_MIN } from './pomodoro';
@@ -27,19 +27,24 @@ const HABIT_CHANNEL = 'habit-reminders';
 const TASK_CHANNEL = 'task-reminders';
 const FOCUS_IDS: [number, number] = [1000, 1999];
 const TASK_IDS: [number, number] = [10000, 19999];
-/** One-off snoozed task reminders live in their own range so a re-sync doesn't drop them. */
-const SNOOZE_IDS: [number, number] = [20000, 20999];
+/** Reminders posted by the old snooze (before snoozes were stored on the task); cleared on every sync. */
+const LEGACY_SNOOZE_IDS: [number, number] = [20000, 20999];
+/** The "still open, snooze?" follow-ups: 3 per reminder. */
+const TASK_FOLLOW_IDS: [number, number] = [30000, 39999];
 const TEST_REMINDER_ID = 21000;
 const ACTION_TASK = 'TASK_REMINDER';
 const ACTION_HABIT = 'HABIT_REMINDER';
 /** A note's reminder: nothing to mark done, so Snooze only. */
 const ACTION_NOTE = 'NOTE_REMINDER';
+/** The follow-up: "still open, snooze?" with Mark done, a quick snooze and a choice of longer ones. */
+const ACTION_TASK_FOLLOW = 'TASK_FOLLOW_UP';
 export const HABIT_CHECK_IN_ACTION_ID = 'checkIn';
 /** Buttons get background versions for at most this many upcoming notifications per kind (the app tops them up when it opens). */
-const MAX_BUTTON_FIXES = 40;
+const MAX_BUTTON_FIXES = 80;
 export const TASK_DONE_ACTION_ID = 'done';
 export const TASK_SNOOZE_ACTION_ID = 'snooze';
-export const SNOOZE_MINUTES = 10;
+export const SNOOZE_MINUTES = QUICK_SNOOZE_MIN;
+export const SNOOZE_MORE_ACTION_ID = 'snoozeMore';
 /** Focus alarms repeat this often until the user confirms the next phase. */
 export const FOCUS_REPEAT_MIN = 5;
 /** Each time a focus alarm goes off it rings this many times, RING_GAP_SEC apart. */
@@ -121,6 +126,14 @@ function ensureChannels(): Promise<void> {
             { id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min`, foreground: true },
           ],
         },
+        {
+          id: ACTION_TASK_FOLLOW,
+          actions: [
+            { id: TASK_DONE_ACTION_ID, title: 'Mark done', foreground: true },
+            { id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min`, foreground: true },
+            { id: SNOOZE_MORE_ACTION_ID, title: 'Snooze…', foreground: true },
+          ],
+        },
         { id: ACTION_NOTE, actions: [{ id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min`, foreground: true }] },
         { id: ACTION_HABIT, actions: [{ id: HABIT_CHECK_IN_ACTION_ID, title: 'Check in', foreground: true }] },
         {
@@ -198,10 +211,18 @@ const TASK_BUTTONS: ButtonFix['actions'] = [
   { id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min` },
 ];
 
+/** "Snooze…" opens a small list (15 min, 30 min, 1 hour, 1 day) in a dialog. */
+const FOLLOW_BUTTONS: ButtonFix['actions'] = [
+  { id: TASK_DONE_ACTION_ID, title: 'Mark done' },
+  { id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min` },
+  { id: SNOOZE_MORE_ACTION_ID, title: 'Snooze…', dialog: true },
+];
+
 const NOTE_BUTTONS: ButtonFix['actions'] = [{ id: TASK_SNOOZE_ACTION_ID, title: `Snooze ${SNOOZE_MINUTES} min` }];
 
 function buttonsFor(n: LocalNotificationSchema): ButtonFix['actions'] {
-  return n.actionTypeId === ACTION_NOTE ? NOTE_BUTTONS : TASK_BUTTONS;
+  if (n.actionTypeId === ACTION_NOTE) return NOTE_BUTTONS;
+  return n.actionTypeId === ACTION_TASK_FOLLOW ? FOLLOW_BUTTONS : TASK_BUTTONS;
 }
 
 function focusButtons(to: 'focus' | 'break' | null): ButtonFix['actions'] {
@@ -396,73 +417,70 @@ export function clearDeliveredHabitReminders(habit: Pick<Habit, 'icon' | 'name'>
 // Task reminders
 // ---------------------------------------------------------------------------
 
-function taskNotification(task: Task, id: number, at: Date, snoozed: boolean): LocalNotificationSchema {
+function taskNotification(p: PlannedTaskReminder, id: number, followIds: number[]): LocalNotificationSchema {
+  const { task, at, followUp } = p;
   const when = task.dueDate ? formatDueLabel(task.dueDate, task.dueTime) : '';
+  const note = task.kind === 'note';
+  const snippet = note && task.notes.trim() ? task.notes.trim().slice(0, 200) : '';
   return {
     id,
-    title: task.title,
-    body:
-      task.kind === 'note' && task.notes.trim()
-        ? task.notes.trim().slice(0, 200)
-        : snoozed
-          ? `Snoozed reminder · due ${when}`
-          : task.dueTime
-            ? `Due ${when}`
-            : `Due today`,
-    actionTypeId: task.kind === 'note' ? ACTION_NOTE : ACTION_TASK,
+    title: followUp ? `Still to do: ${task.title}` : task.title,
+    body: followUp
+      ? `Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day.`
+      : snippet || (task.dueTime ? `Due ${when}` : `Due today`),
+    actionTypeId: note ? ACTION_NOTE : followUp ? ACTION_TASK_FOLLOW : ACTION_TASK,
     channelId: TASK_CHANNEL,
     schedule: { at, allowWhileIdle: true },
     autoCancel: true,
     smallIcon: SMALL_ICON,
     iconColor: ICON_COLOR,
-    extra: { kind: 'task', taskId: task.id },
+    // followIds: the follow-ups still to come for this reminder, so Mark done or Snooze on any of them cancels the rest.
+    extra: { kind: 'task', taskId: task.id, title: task.title, note, followIds },
   };
 }
 
 /**
- * Schedule reminders for the next week of tasks. Called whenever tasks change
- * and when the app opens; replaces the previous set. Snoozed ones are left alone.
+ * Schedule the next week of task reminders, and after each one up to three
+ * "still open, snooze?" follow-ups 15 minutes apart. Called whenever tasks
+ * change and when the app opens; replaces the previous set. Completing or
+ * snoozing a task changes it, so its remaining follow-ups disappear.
  */
 export function scheduleTaskReminders(tasks: Task[]): Promise<unknown> {
   if (!isNative) return Promise.resolve();
   return serial(async () => {
     await ensureChannels();
+    // The app is looking at the tasks now, so anything posted natively from a watch or lock screen is replaced.
+    await FocusAlarm.cancelNativeTaskPosts().catch(() => undefined);
     await cancelPendingInRange(TASK_IDS);
-    await cancelStaleSnoozes(tasks);
+    await cancelPendingInRange(TASK_FOLLOW_IDS);
+    await cancelPendingInRange(LEGACY_SNOOZE_IDS);
     await setButtonFixes('task', []);
     const plan = planTaskReminders(tasks, new Date(), TASK_HORIZON_DAYS);
     if (!plan.length || (await notificationPermission(false)) !== 'granted') return;
     const exact = await exactAllowed();
-    const notifications = plan.slice(0, TASK_IDS[1] - TASK_IDS[0]).map((p, i) => ({
-      ...taskNotification(p.task, TASK_IDS[0] + i, p.at, false),
-      isExactNotification: exact,
-    }));
+
+    // One slot per task, so each reminder's follow-ups have fixed ids.
+    const slots = new Map<string, number>();
+    for (const p of plan) if (!slots.has(p.task.id)) slots.set(p.task.id, slots.size);
+    const maxSlots = Math.floor((TASK_FOLLOW_IDS[1] - TASK_FOLLOW_IDS[0] + 1) / FOLLOW_UPS);
+    const idOf = (slot: number, k: number) => (k === 0 ? TASK_IDS[0] + slot : TASK_FOLLOW_IDS[0] + slot * FOLLOW_UPS + (k - 1));
+    const notifications = plan
+      .filter((p) => (slots.get(p.task.id) ?? 0) < Math.min(maxSlots, TASK_IDS[1] - TASK_IDS[0] + 1))
+      .map((p) => {
+        const slot = slots.get(p.task.id) ?? 0;
+        const followIds: number[] = [];
+        for (let k = p.followUp + 1; k <= FOLLOW_UPS; k++) followIds.push(idOf(slot, k));
+        return { ...taskNotification(p, idOf(slot, p.followUp), p.task.kind === 'note' ? [] : followIds), isExactNotification: exact };
+      });
     await LocalNotifications.schedule({ notifications });
     await setButtonFixes('task', notifications.map((n) => fixFor(n, buttonsFor(n))));
-  });
-}
-
-/** A snoozed reminder must not ring for a task that was completed or deleted meanwhile. */
-async function cancelStaleSnoozes(tasks: Task[]): Promise<void> {
-  const open = new Set(tasks.filter((t) => t.status === 'open').map((t) => t.id));
-  const { notifications } = await LocalNotifications.getPending();
-  const stale = notifications
-    .filter((n) => n.id >= SNOOZE_IDS[0] && n.id <= SNOOZE_IDS[1] && !open.has(String(n.extra?.taskId)))
-    .map((n) => ({ id: n.id }));
-  if (stale.length) await LocalNotifications.cancel({ notifications: stale });
-}
-
-/** Ring again for one task in SNOOZE_MINUTES. */
-export function snoozeTaskReminder(task: Task): Promise<unknown> {
-  if (!isNative) return Promise.resolve();
-  return serial(async () => {
-    await ensureChannels();
-    const exact = await exactAllowed();
-    const id = SNOOZE_IDS[0] + (Math.floor(Date.now() / 1000) % (SNOOZE_IDS[1] - SNOOZE_IDS[0]));
-    const at = new Date(Date.now() + SNOOZE_MINUTES * 60_000);
-    const n = { ...taskNotification(task, id, at, true), isExactNotification: exact };
-    await LocalNotifications.schedule({ notifications: [n] });
-    await setButtonFixes('snooze', [fixFor(n, buttonsFor(n))]);
+    // For each task, every id planned (reminder and follow-ups), so Mark done from a watch or widget can cancel them all.
+    const ids: Record<string, number[]> = {};
+    for (const n of notifications) {
+      const taskId = String(n.extra?.taskId);
+      (ids[taskId] ??= []).push(n.id);
+    }
+    await FocusAlarm.setTaskAlarmIds({ ids }).catch(() => undefined);
   });
 }
 

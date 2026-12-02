@@ -95,6 +95,11 @@ export interface Task {
   reminderMinutes?: number | null;
   /** 'HH:mm' used for all-day tasks (tasks without a due time). */
   reminderTime?: string | null;
+  /**
+   * Set when the reminder was snoozed: the time (ms) it rings again. It
+   * replaces the reminder's own time until the due date or reminder changes.
+   */
+  reminderSnoozedUntil?: number | null;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;

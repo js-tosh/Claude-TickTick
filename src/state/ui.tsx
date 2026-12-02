@@ -26,6 +26,9 @@ export const PALETTES: { id: Palette; label: string; swatch: string[] }[] = [
 const PALETTE_COLOR: Record<Palette, string> = { classic: '#4772fa', mellow: '#1b5e48' };
 
 export type Dialog =
+  | { kind: 'moveTasks'; ids: string[] }
+  | { kind: 'moveLists'; ids: string[] }
+  | { kind: 'snooze'; taskId: string }
   | { kind: 'folder'; folderId?: string; location?: Location }
   | { kind: 'list'; listId?: string; folderId?: string | null; location?: Location }
   | { kind: 'tag'; tag: string }
@@ -33,7 +36,17 @@ export type Dialog =
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;
 
+/** Several tasks or several lists picked by long press, to delete or move together. */
+export interface Selection {
+  kind: 'tasks' | 'lists';
+  ids: string[];
+}
+
 interface UIState {
+  selection: Selection | null;
+  startSelection: (kind: Selection['kind'], id: string) => void;
+  toggleSelected: (id: string) => void;
+  clearSelection: () => void;
   tab: Tab;
   setTab: (t: Tab) => void;
   view: View;
@@ -119,6 +132,19 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [showCompleted, setShowCompletedState] = useState<boolean>(() => readLS(LS.showCompleted, true));
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+
+  const startSelection = useCallback((kind: Selection['kind'], id: string) => setSelection({ kind, ids: [id] }), []);
+  const clearSelection = useCallback(() => setSelection(null), []);
+  const toggleSelected = useCallback(
+    (id: string) =>
+      setSelection((s) => {
+        if (!s) return s;
+        const ids = s.ids.includes(id) ? s.ids.filter((x) => x !== id) : [...s.ids, id];
+        return ids.length ? { ...s, ids } : null; // un-picking the last one ends selecting
+      }),
+    [],
+  );
 
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => applyPalette(palette), [palette]);
@@ -127,6 +153,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setViewState(v);
     setSelectedTaskId(null);
     setSidebarOpen(false);
+    setSelection(null);
     if (v.kind !== 'search') writeLS(LS.view, v);
   }, []);
 
@@ -134,6 +161,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setTabState(t);
     setSelectedTaskId(null);
     setSidebarOpen(false);
+    setSelection(null);
   }, []);
 
   const closeDialog = useCallback(() => setDialog(null), []);
@@ -170,6 +198,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<UIState>(
     () => ({
+      selection,
+      startSelection,
+      toggleSelected,
+      clearSelection,
       tab,
       setTab,
       view,
@@ -192,7 +224,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
     }),
-    [tab, setTab, view, setView, selectedTaskId, sidebarOpen, theme, setTheme, palette, setPalette, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
+    [selection, startSelection, toggleSelected, clearSelection, tab, setTab, view, setView, selectedTaskId, sidebarOpen, theme, setTheme, palette, setPalette, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

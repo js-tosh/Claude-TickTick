@@ -99,8 +99,31 @@ export async function createList(
   return list;
 }
 
-export async function updateList(id: string, patch: Partial<Pick<List, 'name' | 'folderId' | 'color' | 'sortOrder'>>) {
+export async function updateList(id: string, patch: Partial<Pick<List, 'name' | 'folderId' | 'color' | 'sortOrder' | 'location'>>) {
   await db.lists.update(id, { ...patch, updatedAt: now() });
+}
+
+/**
+ * Move lists into a folder (or out of folders with null). A list takes the
+ * place its folder lives in, so only folders of the lists' own location are
+ * offered by the UI.
+ */
+export async function moveLists(ids: string[], folderId: string | null): Promise<void> {
+  await db.transaction('rw', db.lists, db.folders, async () => {
+    const folder = folderId ? await db.folders.get(folderId) : undefined;
+    for (const id of ids) {
+      const list = await db.lists.get(id);
+      if (!list || list.isInbox) continue;
+      await db.lists.update(id, { folderId, location: folder?.location ?? list.location ?? 'local', updatedAt: now() });
+    }
+  });
+}
+
+/** Delete several lists and their tasks. The Inbox is skipped. */
+export async function deleteLists(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.lists, db.tasks, async () => {
+    for (const id of ids) await deleteListInternal(id);
+  });
 }
 
 /** Delete a list and every task in it. The Inbox cannot be deleted. */
@@ -174,7 +197,7 @@ export async function createTask(input: NewTaskInput): Promise<Task> {
 export type TaskPatch = Partial<
   Pick<
     Task,
-    'title' | 'notes' | 'kind' | 'dueDate' | 'dueTime' | 'priority' | 'tags' | 'repeat' | 'listId' | 'sortOrder' | 'parentId' | 'reminderMinutes' | 'reminderTime'
+    'title' | 'notes' | 'kind' | 'dueDate' | 'dueTime' | 'priority' | 'tags' | 'repeat' | 'listId' | 'sortOrder' | 'parentId' | 'reminderMinutes' | 'reminderTime' | 'reminderSnoozedUntil'
   >
 >;
 
@@ -182,6 +205,9 @@ export async function updateTask(id: string, patch: TaskPatch) {
   const clean: TaskPatch & { updatedAt: number } = { ...patch, updatedAt: now() };
   if (clean.tags) clean.tags = normalizeTags(clean.tags);
   if (clean.dueDate === null) clean.dueTime = null;
+  // Changing when it is due or when to remind starts the reminder afresh: a snooze no longer applies.
+  const retimed = ['dueDate', 'dueTime', 'reminderMinutes', 'reminderTime'].some((k) => k in patch);
+  if (retimed && !('reminderSnoozedUntil' in patch)) clean.reminderSnoozedUntil = null;
   // A note has nothing to tick off or repeat.
   if (clean.kind === 'note') Object.assign(clean, { status: 'open', completedAt: null, repeat: 'none' });
   await db.transaction('rw', db.tasks, async () => {
@@ -238,6 +264,35 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
       }
     }
   });
+}
+
+/**
+ * Move tasks to a list. A subtask moved on its own becomes a task of the new
+ * list; one whose parent is moved too just travels with it.
+ */
+export async function moveTasks(ids: string[], listId: string): Promise<void> {
+  const chosen = new Set(ids);
+  await db.transaction('rw', db.tasks, async () => {
+    for (const id of ids) {
+      const task = await db.tasks.get(id);
+      if (!task) continue;
+      if (task.parentId && chosen.has(task.parentId)) continue;
+      await updateTask(id, task.parentId ? { listId, parentId: null } : { listId });
+    }
+  });
+}
+
+/** Ring a task's reminder again after `minutes` (15 min, 30 min, 1 hour, 1 day). */
+export async function snoozeTask(id: string, minutes: number): Promise<number> {
+  const until = Date.now() + minutes * 60_000;
+  await updateTask(id, { reminderSnoozedUntil: until });
+  void clearDeliveredTaskReminders(id);
+  return until;
+}
+
+/** Delete several tasks (and their subtasks). */
+export async function deleteTasks(ids: string[]): Promise<void> {
+  for (const id of ids) await deleteTask(id);
 }
 
 export async function deleteTask(id: string) {

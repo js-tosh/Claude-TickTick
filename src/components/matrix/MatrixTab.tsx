@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { PRIORITY_LABELS, type Folder, type List, type Priority, type Task } from '../../db/types';
-import { setTaskDone } from '../../db/repo';
+import { completeTask } from '../../lib/complete';
 import { formatDueLabel, relativeBucket } from '../../lib/dates';
 import { sortTasks } from '../../hooks/useData';
+import { useLongPress } from '../../lib/useLongPress';
 import { useUI } from '../../state/ui';
-import { PlusIcon } from '../Icons';
+import { CheckIcon, PlusIcon } from '../Icons';
 import { QuickAddSheet } from '../QuickAddSheet';
 import { TaskDetail } from '../TaskDetail';
 
@@ -102,23 +103,36 @@ export function MatrixTab({ tasks, lists, folders, inbox }: Props) {
 function MatrixRow({ task, list, selected, onSelect }: { task: Task; list?: List; selected: boolean; onSelect: (id: string) => void }) {
   const done = task.status === 'done';
   const bucket = task.dueDate ? relativeBucket(task.dueDate) : null;
+  const { selection, startSelection, toggleSelected } = useUI();
+  const selecting = selection?.kind === 'tasks';
+  const picked = selecting && selection.ids.includes(task.id);
+  const press = useLongPress(() => startSelection('tasks', task.id));
+  const activate = () => (selecting ? toggleSelected(task.id) : onSelect(task.id));
   return (
     <div
-      className={`matrix-row p${task.priority}${done ? ' done' : ''}${selected ? ' selected' : ''}`}
+      className={`matrix-row p${task.priority}${done ? ' done' : ''}${selected && !selecting ? ' selected' : ''}${picked ? ' picked' : ''}`}
       role="button"
       tabIndex={0}
-      onClick={() => onSelect(task.id)}
+      aria-pressed={selecting ? picked : undefined}
+      onClick={activate}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelect(task.id);
+          activate();
         }
       }}
+      {...press}
     >
+      {selecting ? (
+        <span className={`sel-check${picked ? ' on' : ''}`} aria-hidden="true">
+          {picked && <CheckIcon size={14} />}
+        </span>
+      ) : (
       <label className="checkbox-wrap" onClick={(e) => e.stopPropagation()}>
-        <input type="checkbox" checked={done} onChange={(e) => setTaskDone(task.id, e.target.checked)} aria-label={done ? `Mark "${task.title}" not done` : `Complete "${task.title}"`} />
+        <input type="checkbox" checked={done} onChange={(e) => completeTask(task.id, e.target.checked)} aria-label={done ? `Mark "${task.title}" not done` : `Complete "${task.title}"`} />
         <span className="checkbox" />
       </label>
+      )}
       <div className="matrix-row-main">
         <div className="matrix-row-title">{task.title}</div>
         {(task.dueDate || (list && !list.isInbox)) && (

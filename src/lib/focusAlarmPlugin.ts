@@ -35,7 +35,23 @@ export interface FocusAlarmPlugin {
   /** Changes made from notification buttons since last asked; the list is emptied. */
   takeQueuedActions(): Promise<{ actions: QueuedAction[] }>;
   cancelTaskSnooze(options: { taskId: string }): Promise<void>;
+  /** Drop the reminders and snoozes posted natively from a watch or lock screen (the app re-plans them). */
+  cancelNativeTaskPosts(): Promise<void>;
+  /** What the app was opened to do from a widget or a task reminder; returned once. */
+  takeLaunchAction(): Promise<{ launch?: LaunchAction }>;
+  /** The snapshot the home-screen widgets draw from (lib/widgetData.ts, as JSON). */
+  setWidgetData(options: { json: string }): Promise<void>;
+  /** Every notification id planned per task, so a widget or watch button can cancel what is still to come. */
+  setTaskAlarmIds(options: { ids: Record<string, number[]> }): Promise<void>;
   addListener(event: 'queuedActions', fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'launchAction', fn: (launch: LaunchAction) => void): Promise<PluginListenerHandle>;
+}
+
+/** The app was opened by a widget button or a task reminder, to do something. */
+export interface LaunchAction {
+  action: 'openTask' | 'quickAdd' | 'startFocus' | 'openFocus' | 'openHabits' | 'openTasks' | string;
+  taskId?: string;
+  habitId?: string;
 }
 
 export type ButtonFixGroup = 'task' | 'habit' | 'focus' | 'snooze';
@@ -45,7 +61,7 @@ export interface ButtonFix {
   /** When the notification appears (ms since epoch). */
   at: number;
   /** open: the button opens the app instead of working in the background. */
-  actions: { id: string; title: string; open?: boolean }[];
+  actions: { id: string; title: string; open?: boolean; dialog?: boolean }[];
   extra: Record<string, unknown>;
 }
 
@@ -83,6 +99,8 @@ export interface QueuedAction {
   habitId?: string;
   date?: string;
   timerId?: string;
+  /** A snooze pressed natively: when the reminder rings again (ms). */
+  until?: number;
 }
 
 const webStub: FocusAlarmPlugin = {
@@ -102,6 +120,10 @@ const webStub: FocusAlarmPlugin = {
   setFocusStatus: async () => undefined,
   takeQueuedActions: async () => ({ actions: [] }),
   cancelTaskSnooze: async () => undefined,
+  cancelNativeTaskPosts: async () => undefined,
+  takeLaunchAction: async () => ({}),
+  setWidgetData: async () => undefined,
+  setTaskAlarmIds: async () => undefined,
   addListener: async () => ({ remove: async () => undefined }),
 };
 

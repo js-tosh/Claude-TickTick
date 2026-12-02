@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Folder, List, Task } from '../db/types';
 import { useViewData } from '../hooks/useData';
 import { deleteCompletedInList } from '../db/repo';
@@ -29,6 +29,12 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
   const { view, sortBy, setSortBy, showCompleted, setShowCompleted, openDialog, setSidebarOpen } = ui;
   const data = useViewData(view, tasks, inbox.id, sortBy);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // A widget's + button opens the app straight into quick add.
+  useEffect(() => {
+    const open = () => setSheetOpen(true);
+    window.addEventListener('tt:quick-add', open);
+    return () => window.removeEventListener('tt:quick-add', open);
+  }, []);
 
   const currentList = view.kind === 'list' ? lists.find((l) => l.id === view.listId) : view.kind === 'inbox' ? inbox : undefined;
   const folder = currentList?.folderId ? folders.find((f) => f.id === currentList.folderId) : undefined;

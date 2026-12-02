@@ -3,6 +3,7 @@ import { backupFilename, exportCSV, exportJSON, importJSON, parseBackup, type Im
 import { isNative, saveTextFile } from '../../lib/platform';
 import { clearAll, ensureInbox } from '../../db/repo';
 import { PALETTES, useUI, type Theme } from '../../state/ui';
+import { updateSettings, useSettings } from '../../state/settings';
 import { CopyIcon, DownloadIcon, MoonIcon, PasteIcon, SunIcon, UploadIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { ReminderSettings } from '../BackgroundNotice';
@@ -15,6 +16,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function SettingsDialog({ stats }: Props) {
   const { closeDialog, theme, setTheme, palette, setPalette, showToast, openDialog, setView } = useUI();
+  const settings = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<ImportMode>('merge');
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +150,22 @@ export function SettingsDialog({ stats }: Props) {
             </button>
           ))}
         </div>
+        <label className="switch-row">
+          <span>
+            Completion sound
+            <span className="muted small"> A soft ting when you tick off a task</span>
+          </span>
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={settings.completeSound}
+              onChange={(e) => updateSettings({ completeSound: e.target.checked })}
+              aria-label="Completion sound"
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </span>
+        </label>
       </section>
 
       <section className="settings-section">

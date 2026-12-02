@@ -7,6 +7,9 @@ import type { Folder, List, Task } from './db/types';
 import { useAllTasks, useCounts, useFolders, useInbox, useLists, useTags } from './hooks/useData';
 import { useToday } from './hooks/useToday';
 import { runTopBackHandler, useBackHandler } from './lib/backStack';
+import { useSwipeSidebar } from './lib/useSwipeSidebar';
+import { useLaunchActions } from './state/launchActions';
+import { useWidgetSync } from './state/widgetSync';
 import { groupLogs } from './lib/habitStats';
 import {
   CONFIRM_ACTION_ID,
@@ -15,21 +18,22 @@ import {
   SKIP_BREAK_ACTION_ID,
   HABIT_CHECK_IN_ACTION_ID,
   scheduleTaskReminders,
-  snoozeTaskReminder,
   TASK_DONE_ACTION_ID,
   TASK_SNOOZE_ACTION_ID,
   SNOOZE_MINUTES as SNOOZE_MIN,
+  SNOOZE_MORE_ACTION_ID,
 } from './lib/notifications';
-import { setTaskDone } from './db/repo';
+import { setTaskDone, snoozeTask } from './db/repo';
 import { confirmFocusPhase, skipFocusBreak } from './state/focusTimer';
-import { checkInHabit } from './state/queuedActions';
+import { applyQueuedActions, checkInHabit } from './state/queuedActions';
 import { isNative } from './lib/platform';
-import { useUI, type Theme } from './state/ui';
+import { useUI, type Dialog, type Theme } from './state/ui';
 import { Sidebar } from './components/Sidebar';
 import { MainPane } from './components/MainPane';
 import { TaskDetail } from './components/TaskDetail';
 import { Dialogs } from './components/dialogs';
 import { TabBar } from './components/TabBar';
+import { SelectionBar } from './components/SelectionBar';
 import { CalendarTab } from './components/calendar/CalendarTab';
 import { MatrixTab } from './components/matrix/MatrixTab';
 import { FocusTab } from './components/focus/FocusTab';
@@ -43,7 +47,7 @@ export default function App() {
   const tasks = useAllTasks();
   const habitCount = useLiveQuery(() => db.habits.count(), []) ?? 0;
   const sessionCount = useLiveQuery(() => db.focusSessions.count(), []) ?? 0;
-  const { tab, setTab, selectedTaskId, selectTask, dialog, toast, showToast, view, setView, theme } = useUI();
+  const { tab, setTab, selectedTaskId, selectTask, dialog, toast, showToast, view, setView, theme, selection, sidebarOpen, setSidebarOpen, openDialog } = useUI();
   const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
@@ -68,7 +72,10 @@ export default function App() {
   // Android back: close the top layer; on another tab go back to Tasks; else leave the app.
   useBackHandler(tab !== 'tasks', () => setTab('tasks'));
   useAndroidBackButton();
-  useNotificationTaps(setTab, selectTask, showToast);
+  useSwipeSidebar(tab === 'tasks' && !selectedTaskId && !dialog && !selection, sidebarOpen, setSidebarOpen);
+  useNotificationTaps(setTab, selectTask, showToast, openDialog);
+  useLaunchActions(setTab, selectTask);
+  useWidgetSync(tasks, lists, folders);
   useSystemBarStyle(theme);
 
   if (!folders || !lists || !inbox || !tasks) {
@@ -76,7 +83,7 @@ export default function App() {
   }
 
   return (
-    <div className={`shell${keyboardOpen ? ' kb-open' : ''}`}>
+    <div className={`shell${keyboardOpen ? ' kb-open' : ''}${selection ? ' selecting' : ''}`}>
       <TabBar />
       <div className="tab-panel">
         {tab === 'tasks' && <TasksTab folders={folders} lists={lists} inbox={inbox} tasks={tasks} />}
@@ -85,6 +92,7 @@ export default function App() {
         {tab === 'focus' && <FocusTab />}
         {tab === 'habits' && <HabitsTab />}
       </div>
+      <SelectionBar />
       <Dialogs folders={folders} lists={lists} taskCount={tasks.length} habitCount={habitCount} sessionCount={sessionCount} />
       <FocusRatingDialog />
       <HabitReminderSync />
@@ -120,13 +128,15 @@ function TaskReminderSync({ tasks }: { tasks: Task[] }) {
     () =>
       tasks
         .filter((t) => t.status === 'open' && !t.parentId && t.dueDate && t.reminderMinutes !== null && t.reminderMinutes !== undefined)
-        .map((t) => `${t.id}|${t.title}|${t.dueDate}|${t.dueTime}|${t.reminderMinutes}|${t.reminderTime}`)
+        .map((t) => `${t.id}|${t.kind}|${t.title}|${t.kind === 'note' ? t.notes.slice(0, 200) : ''}|${t.dueDate}|${t.dueTime}|${t.reminderMinutes}|${t.reminderTime}|${t.reminderSnoozedUntil ?? ''}`)
         .join('\n'),
     [tasks],
   );
   useEffect(() => {
     if (!isNative) return;
-    const t = setTimeout(() => void scheduleTaskReminders(tasks), 800);
+    // Buttons pressed on a watch or the lock screen are applied first, so their snoozes and completions count.
+    // If they changed tasks, the update re-runs this with the new list; so schedule only when nothing changed.
+    const t = setTimeout(() => void applyQueuedActions().then((changed) => (changed ? undefined : scheduleTaskReminders(tasks))), 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, today, resumes]);
@@ -178,7 +188,12 @@ function useAndroidBackButton() {
   }, []);
 }
 
-function useNotificationTaps(setTab: (t: 'tasks' | 'focus' | 'habits') => void, selectTask: (id: string | null) => void, showToast: (m: string) => void) {
+function useNotificationTaps(
+  setTab: (t: 'tasks' | 'focus' | 'habits') => void,
+  selectTask: (id: string | null) => void,
+  showToast: (m: string) => void,
+  openDialog: (d: Dialog) => void,
+) {
   useEffect(() => {
     let off: (() => void) | null = null;
     let cancelled = false;
@@ -198,8 +213,10 @@ function useNotificationTaps(setTab: (t: 'tasks' | 'focus' | 'habits') => void, 
             await setTaskDone(taskId, true);
             showToast(`Done: ${task.title}`);
           } else if (actionId === TASK_SNOOZE_ACTION_ID) {
-            await snoozeTaskReminder(task);
+            await snoozeTask(taskId, SNOOZE_MIN);
             showToast(`Reminder snoozed ${SNOOZE_MIN} min`);
+          } else if (actionId === SNOOZE_MORE_ACTION_ID) {
+            openDialog({ kind: 'snooze', taskId });
           } else {
             setTab('tasks');
             selectTask(taskId);
@@ -214,7 +231,7 @@ function useNotificationTaps(setTab: (t: 'tasks' | 'focus' | 'habits') => void, 
       cancelled = true;
       off?.();
     };
-  }, [setTab, selectTask, showToast]);
+  }, [setTab, selectTask, showToast, openDialog]);
 }
 
 /** Light or dark status-bar icons to match the app theme. */

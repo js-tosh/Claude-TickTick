@@ -6,37 +6,49 @@
  */
 import { db } from '../db/db';
 import { setHabitValue } from '../db/habits';
-import { setTaskDone } from '../db/repo';
+import { setTaskDone, updateTask } from '../db/repo';
 import { goalAmount } from '../lib/habitStats';
 import { FocusAlarm, type QueuedAction } from '../lib/focusAlarmPlugin';
-import { clearDeliveredHabitReminders, HABIT_CHECK_IN_ACTION_ID, TASK_DONE_ACTION_ID } from '../lib/notifications';
+import { clearDeliveredHabitReminders, HABIT_CHECK_IN_ACTION_ID, TASK_DONE_ACTION_ID, TASK_SNOOZE_ACTION_ID } from '../lib/notifications';
 import { isNative } from '../lib/platform';
 import { applyFocusButtonPresses } from './focusTimer';
 
 let running: Promise<void> | null = null;
 
-export function applyQueuedActions(): Promise<void> {
-  if (!isNative) return Promise.resolve();
+/** Applies what was pressed on a watch or lock screen. Resolves true when it changed any task. */
+export function applyQueuedActions(): Promise<boolean> {
+  if (!isNative) return Promise.resolve(false);
   // One at a time; a call while one runs is picked up by a second pass.
   const run = (running ?? Promise.resolve()).then(drain, drain);
-  running = run;
+  running = run.then(() => undefined, () => undefined);
   return run;
 }
 
-async function drain(): Promise<void> {
+async function drain(): Promise<boolean> {
   let actions: QueuedAction[] = [];
   try {
     actions = (await FocusAlarm.takeQueuedActions()).actions ?? [];
   } catch {
-    return;
+    return false;
   }
-  if (!actions.length) return;
+  if (!actions.length) return false;
+  let changedTasks = false;
   const focus: QueuedAction[] = [];
   for (const a of actions) {
     try {
       if (a.kind === 'task' && a.actionId === TASK_DONE_ACTION_ID && a.taskId) {
         const task = await db.tasks.get(a.taskId);
-        if (task && task.status === 'open') await setTaskDone(task.id, true);
+        if (task && task.status === 'open') {
+          await setTaskDone(task.id, true);
+          changedTasks = true;
+        }
+      } else if (a.kind === 'task' && a.actionId === TASK_SNOOZE_ACTION_ID && a.taskId && a.until) {
+        // Snoozed from the notification: remember until when, so the reminder is planned for then.
+        const task = await db.tasks.get(a.taskId);
+        if (task && task.status === 'open') {
+          await updateTask(task.id, { reminderSnoozedUntil: a.until });
+          changedTasks = true;
+        }
       } else if (a.kind === 'habit' && a.actionId === HABIT_CHECK_IN_ACTION_ID && a.habitId && a.date) {
         await checkInHabit(a.habitId, a.date);
       } else if (a.kind === 'focus') {
@@ -47,6 +59,7 @@ async function drain(): Promise<void> {
     }
   }
   if (focus.length) await applyFocusButtonPresses(focus);
+  return changedTasks;
 }
 
 export async function checkInHabit(habitId: string, date: string): Promise<void> {
