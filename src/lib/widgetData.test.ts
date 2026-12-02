@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Folder, Habit, HabitLog, List, Task } from '../db/types';
-import { buildWidgetData } from './widgetData';
+import type { FocusSession, Folder, Habit, HabitLog, List, Task } from '../db/types';
+import { buildWidgetData, type WidgetRow } from './widgetData';
 
 const TODAY = '2026-12-02'; // a Wednesday
 let n = 0;
@@ -35,7 +35,9 @@ describe('buildWidgetData: task views', () => {
     task({ id: 'g', title: 'Sub', parentId: 'b', dueDate: TODAY }),
   ];
   const data = buildWidgetData({ ...base, tasks, lists, folders });
-  const ids = (k: string) => data.views[k].map((t) => t.id);
+  // Tasks only: the day headings between them are checked separately.
+  const ids = (k: string) => data.views[k].flatMap((r) => ('id' in r ? [r.id] : []));
+  const headings = (k: string) => data.views[k].flatMap((r) => ('h' in r ? [r.h] : []));
 
   it('builds Inbox, Today (with overdue), Next 7 days and All from open top-level tasks', () => {
     expect(ids('inbox')).toEqual(['a', 'b']);
@@ -50,9 +52,24 @@ describe('buildWidgetData: task views', () => {
     expect(ids('folder:f1')).toEqual(['c']);
   });
 
-  it('groups the next 7 days: Overdue first, then each day', () => {
-    expect(data.week.map((g) => g.label)).toEqual(['Overdue', 'Today · Wednesday, Dec 2', 'Friday, Dec 4']);
-    expect(data.week[1].tasks[0]).toMatchObject({ id: 'b', p: 5, m: 'Today 3:00 PM' });
+  it('puts day headings between tasks: Overdue first, each day, then No date', () => {
+    expect(headings('week')).toEqual(['Overdue', 'Today · Wednesday, Dec 2', 'Friday, Dec 4']);
+    expect(headings('all')).toEqual(['Overdue', 'Today · Wednesday, Dec 2', 'Friday, Dec 4', 'Sunday, Dec 20', 'No date']);
+    const today = data.views.week.find((r): r is Exclude<WidgetRow, { h: string }> => 'id' in r && r.id === 'b');
+    expect(today).toMatchObject({ p: 5, m: 'Today 3:00 PM' });
+  });
+
+  it('fills the four Eisenhower quadrants with open tasks by priority', () => {
+    expect(ids('prio:5')).toEqual(['b']);
+    expect(ids('prio:0')).toEqual(['a', 'c', 'd', 'e']);
+    expect(ids('prio:3')).toEqual([]);
+  });
+
+  it('lists dated tasks for the calendar and timeline, with their time and list colour', () => {
+    const colored = buildWidgetData({ ...base, tasks, lists: [list({ id: 'inbox', isInbox: true, color: '#ff0000' }), ...lists.slice(1)], folders });
+    expect(data.dated.map((d) => d.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(data.dated.find((d) => d.id === 'b')).toMatchObject({ d: TODAY, tm: '15:00', p: 5 });
+    expect(colored.dated.find((d) => d.id === 'a')?.c).toBe('#ff0000');
   });
 
   it('carries where lists live so the widget can group them as Local / Cloud / Shared', () => {
@@ -62,7 +79,8 @@ describe('buildWidgetData: task views', () => {
 
   it('marks notes, so the widget shows no check circle for them', () => {
     const withNote = buildWidgetData({ ...base, tasks: [task({ id: 'n1', kind: 'note', title: 'Bogota' })], lists, folders });
-    expect(withNote.views.inbox[0].n).toBe(1);
+    expect(withNote.views.inbox.find((r) => 'n' in r)).toMatchObject({ n: 1 });
+    expect(withNote.views['prio:0']).toEqual([]); // and keeps them out of the quadrants
   });
 });
 
@@ -72,6 +90,7 @@ describe('buildWidgetData: habits', () => {
     const logs = ['2026-11-30', '2026-12-01', TODAY].map((d) => log('h1', d));
     const data = buildWidgetData({ ...base, tasks: [], lists, folders: [], habits: [habit({})], habitLogs: logs });
     expect(data.habits[0]).toMatchObject({ id: 'h1', done: true, off: false, streak: 3 });
+    expect(data.habits[0].week).toEqual(['missed', 'missed', 'missed', 'missed', 'done', 'done', 'done']);
     expect(data.habits[0].sub).toBe('○○○○●●●  🔥 3');
     expect(data.habitSummary).toEqual({ done: 1, total: 1 });
   });
@@ -83,5 +102,22 @@ describe('buildWidgetData: habits', () => {
     expect(data.habits.find((h) => h.id === 'h2')).toMatchObject({ off: true, done: false });
     expect(data.habits.find((h) => h.id === 'h3')).toMatchObject({ done: false, value: 3, goal: 8 });
     expect(data.habitSummary).toEqual({ done: 0, total: 1 });
+  });
+});
+
+describe('buildWidgetData: focus stats', () => {
+  const session = (activity: string, day: string, minutes: number): FocusSession => ({
+    id: `${activity}${day}`, activity, mode: 'endless', plannedMinutes: null, startedAt: new Date(`${day}T10:00:00`).getTime(),
+    endedAt: 0, focusMs: minutes * 60_000, breakMs: 0, pomodoros: 1, rating: null, updatedAt: 0,
+  });
+  it('totals today and the week, by day and by activity, most time first', () => {
+    const sessions = [session('Math', TODAY, 50), session('Reading', TODAY, 25), session('Math', '2026-11-30', 30), session('Old', '2026-11-20', 99)];
+    const data = buildWidgetData({ ...base, tasks: [], lists: [], folders: [], sessions });
+    expect(data.focusStats.todayMs).toBe(75 * 60_000);
+    expect(data.focusStats.weekMs).toBe(105 * 60_000);
+    expect(data.focusStats.activities.map((a) => a.name)).toEqual(['Math', 'Reading']);
+    expect(data.focusStats.days).toHaveLength(7);
+    expect(data.focusStats.days[6]).toMatchObject({ label: 'W', ms: 75 * 60_000 });
+    expect(data.focusStats.days[6].parts).toEqual([{ a: 0, ms: 50 * 60_000 }, { a: 1, ms: 25 * 60_000 }]);
   });
 });

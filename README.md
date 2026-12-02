@@ -40,16 +40,23 @@ reminder (close the app and wait a minute).
 
 ### Home-screen widgets
 
-Long-press the home screen → **Widgets** → **Just Do-IT!**. Four widgets:
+Long-press the home screen → **Widgets** → **Just Do-IT!**. Ten widgets:
 
-- **Tasks**: any view, folder or list (it asks when you add it, grouped as
-  Local, Cloud and Shared with me like the side panel). **+** opens quick add;
-  the circle in front of a task completes it; tapping the task opens it.
+- **Tasks**: any view, folder or list. Tap the title for **Choose List**
+  (Local, Cloud and Shared with me; folders open with the arrow). Tasks are
+  grouped under day headings; **+** opens quick add; the circle completes a task.
+- **Eisenhower matrix**: the four quadrants with a circle on each task.
 - **Next 7 days**: what is coming up, by day (overdue first).
-- **Focus timer**: **Start focus**, then a live countdown with **Pause** /
-  **Resume** / **End**; when a block ends, **Start break**, **Skip break**.
+- **Calendar: month** and **Calendar: week**: dated tasks on each day; ‹ › move
+  between months or weeks, the icon goes back to today.
+- **Timeline**: three days by the hour (a task with a time is a block).
+- **Focus timer**: **Start focus**, a live countdown, **Pause** / **Resume** /
+  **End**; when a block ends, **Start break**, **Skip break**.
+- **Focus time**: today and this week, a bar per day by activity.
 - **Habits**: today's progress, each habit's last 7 days and streak, **✓** to
   check in and **▶** to start a focus session for that habit.
+- **Habit check-in**: one habit as a ring (pick it when you add the widget);
+  tap to check in.
 
 The widgets work with the app closed. What you tick or check in on a widget is
 saved the next time the app opens (it is shown on the widget straight away).

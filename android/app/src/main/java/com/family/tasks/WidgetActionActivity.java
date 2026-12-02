@@ -36,6 +36,14 @@ public class WidgetActionActivity extends Activity {
                 if (taskId != null) NotificationActions.completeFromWidget(this, taskId);
                 break;
             }
+            case "calNav": {
+                // ‹ › on a calendar or timeline widget (delta 0: back to today).
+                int widgetId = Integer.parseInt(String.valueOf(in.getStringExtra("widgetId")));
+                int delta = Integer.parseInt(String.valueOf(in.getStringExtra("delta")));
+                WidgetStore.setOffset(this, widgetId, delta == 0 ? 0 : WidgetStore.offset(this, widgetId) + delta);
+                Widgets.refreshOne(this, widgetId);
+                break;
+            }
             case "habitCheck": {
                 String habitId = in.getStringExtra("habitId");
                 if (habitId != null) NotificationActions.checkInFromWidget(this, habitId);

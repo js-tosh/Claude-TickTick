@@ -45,6 +45,12 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
         case 'openHabits':
           setTab('habits');
           break;
+        case 'openCalendar':
+          setTab('calendar');
+          break;
+        case 'openMatrix':
+          setTab('matrix');
+          break;
         default:
           setTab('tasks');
       }

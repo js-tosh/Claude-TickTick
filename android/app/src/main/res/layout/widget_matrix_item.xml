@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row in an Eisenhower quadrant: small, title only. Same ids as widget_task_item. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="34dp"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:id="@+id/item_check"
+        android:layout_width="30dp"
+        android:layout_height="34dp">
+
+        <ImageView
+            android:id="@+id/item_ring"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:contentDescription="Mark done"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_ring" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/item_note"
+        android:layout_width="30dp"
+        android:layout_height="34dp"
+        android:gravity="center"
+        android:text="&#8801;"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/item_title_box"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/item_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/item_meta"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

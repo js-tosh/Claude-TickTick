@@ -49,7 +49,7 @@ export interface FocusAlarmPlugin {
 
 /** The app was opened by a widget button or a task reminder, to do something. */
 export interface LaunchAction {
-  action: 'openTask' | 'quickAdd' | 'startFocus' | 'openFocus' | 'openHabits' | 'openTasks' | string;
+  action: 'openTask' | 'quickAdd' | 'startFocus' | 'openFocus' | 'openHabits' | 'openTasks' | 'openCalendar' | 'openMatrix' | string;
   taskId?: string;
   habitId?: string;
 }

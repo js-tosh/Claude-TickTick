@@ -80,6 +80,72 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_habits_info" />
         </receiver>
+        <receiver
+            android:name=".MatrixWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_matrix_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_matrix_info" />
+        </receiver>
+        <receiver
+            android:name=".CalendarMonthWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_calmonth_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calmonth_info" />
+        </receiver>
+        <receiver
+            android:name=".CalendarWeekWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_calweek_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calweek_info" />
+        </receiver>
+        <receiver
+            android:name=".TimelineWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_timeline_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_timeline_info" />
+        </receiver>
+        <receiver
+            android:name=".FocusStatsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_focusstats_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_focusstats_info" />
+        </receiver>
+        <receiver
+            android:name=".HabitRingWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_habitring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_habitring_info" />
+        </receiver>
         <service
             android:name=".TasksWidgetService"
             android:exported="false"
@@ -87,7 +153,17 @@
         <activity
             android:name=".TasksWidgetConfigActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".HabitWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

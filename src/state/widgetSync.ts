@@ -21,17 +21,19 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
   const { focusMin } = useSettings();
   const habits = useLiveQuery(() => db.habits.toArray(), []);
   const logs = useLiveQuery(() => db.habitLogs.where('date').aboveOrEqual(addDaysKey(today, -7)).toArray(), [today]);
+  const sessions = useLiveQuery(() => db.focusSessions.where('startedAt').aboveOrEqual(Date.now() - 8 * 86_400_000).toArray(), [today]);
   const lastActivity = useLiveQuery(async () => (await db.focusSessions.orderBy('startedAt').last())?.activity ?? '', []);
 
   useEffect(() => {
     // Not before everything has loaded: an empty snapshot would blank the widgets.
-    if (!isNative || !tasks || !lists || !folders || !habits || !logs) return;
+    if (!isNative || !tasks || !lists || !folders || !habits || !logs || !sessions) return;
     const data = buildWidgetData({
       tasks,
       lists,
       folders,
       habits,
       habitLogs: logs,
+      sessions,
       today,
       palette,
       theme,
@@ -45,7 +47,7 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
       void FocusAlarm.setWidgetData({ json }).catch(() => undefined);
     }, 700);
     return () => clearTimeout(t);
-  }, [tasks, lists, folders, habits, logs, today, palette, theme, focusMin, lastActivity]);
+  }, [tasks, lists, folders, habits, logs, sessions, today, palette, theme, focusMin, lastActivity]);
 }
 
 let lastSent = '';

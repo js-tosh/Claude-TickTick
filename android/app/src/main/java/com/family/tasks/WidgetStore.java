@@ -59,11 +59,22 @@ final class WidgetStore {
     }
 
     static void deleteConfig(Context c, int widgetId) {
+        prefs(c).edit().remove("offset:" + widgetId).apply();
         try {
             JSONObject all = new JSONObject(prefs(c).getString(CONFIG, "{}"));
             all.remove(String.valueOf(widgetId));
             prefs(c).edit().putString(CONFIG, all.toString()).apply();
         } catch (Exception ignored) {}
+    }
+
+    // ---- Which month / week / days a calendar widget is showing (‹ ›) ------------------
+
+    static int offset(Context c, int widgetId) {
+        return prefs(c).getInt("offset:" + widgetId, 0);
+    }
+
+    static void setOffset(Context c, int widgetId, int offset) {
+        prefs(c).edit().putInt("offset:" + widgetId, offset).apply();
     }
 
     // ---- Quick local edits, until the app has caught up ---------------------------

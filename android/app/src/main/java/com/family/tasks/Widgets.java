@@ -32,6 +32,12 @@ final class Widgets {
     static final String TYPE_WEEK = "week";
     static final String TYPE_FOCUS = "focus";
     static final String TYPE_HABITS = "habits";
+    static final String TYPE_MATRIX = "matrix";
+    static final String TYPE_CAL_MONTH = "calmonth";
+    static final String TYPE_CAL_WEEK = "calweek";
+    static final String TYPE_TIMELINE = "timeline";
+    static final String TYPE_FOCUS_STATS = "focusstats";
+    static final String TYPE_HABIT_RING = "habitring";
 
     private static final int HABIT_ROWS = 4;
 
@@ -97,6 +103,12 @@ final class Widgets {
             refresh(c, m, WeekWidgetProvider.class, TYPE_WEEK);
             refresh(c, m, FocusWidgetProvider.class, TYPE_FOCUS);
             refresh(c, m, HabitsWidgetProvider.class, TYPE_HABITS);
+            refresh(c, m, MatrixWidgetProvider.class, TYPE_MATRIX);
+            refresh(c, m, CalendarMonthWidgetProvider.class, TYPE_CAL_MONTH);
+            refresh(c, m, CalendarWeekWidgetProvider.class, TYPE_CAL_WEEK);
+            refresh(c, m, TimelineWidgetProvider.class, TYPE_TIMELINE);
+            refresh(c, m, FocusStatsWidgetProvider.class, TYPE_FOCUS_STATS);
+            refresh(c, m, HabitRingWidgetProvider.class, TYPE_HABIT_RING);
         } catch (Exception ignored) {
             // Widgets are a convenience; never let one crash the app.
         }
@@ -104,20 +116,55 @@ final class Widgets {
 
     private static void refresh(Context c, AppWidgetManager m, Class<?> provider, String type) {
         int[] ids = m.getAppWidgetIds(new ComponentName(c, provider));
-        for (int id : ids) update(c, m, id, type);
+        for (int id : ids) {
+            try {
+                update(c, m, id, type);
+            } catch (Exception ignored) {
+                // One widget that fails must not stop the others.
+            }
+        }
+    }
+
+    /** Redraw one widget by id (after a ‹ › tap). */
+    static void refreshOne(Context c, int id) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        android.appwidget.AppWidgetProviderInfo info = m.getAppWidgetInfo(id);
+        if (info == null) return;
+        String cls = info.provider.getClassName();
+        String type = null;
+        if (cls.endsWith("CalendarMonthWidgetProvider")) type = TYPE_CAL_MONTH;
+        else if (cls.endsWith("CalendarWeekWidgetProvider")) type = TYPE_CAL_WEEK;
+        else if (cls.endsWith("TimelineWidgetProvider")) type = TYPE_TIMELINE;
+        if (type != null) update(c, m, id, type);
     }
 
     static void update(Context c, AppWidgetManager m, int id, String type) {
         m.updateAppWidget(id, build(c, id, type));
         if (TYPE_TASKS.equals(type) || TYPE_WEEK.equals(type)) m.notifyAppWidgetViewDataChanged(id, R.id.widget_list);
+        if (TYPE_MATRIX.equals(type)) {
+            for (int list : MATRIX_LIST) m.notifyAppWidgetViewDataChanged(id, list);
+        }
     }
 
     static RemoteViews build(Context c, int id, String type) {
         JSONObject data = WidgetStore.data(c);
         Colors k = Colors.of(c, data);
-        if (TYPE_FOCUS.equals(type)) return buildFocus(c, id, data, k);
-        if (TYPE_HABITS.equals(type)) return buildHabits(c, id, data, k);
-        return buildList(c, id, type, k);
+        switch (type) {
+            case TYPE_FOCUS:
+                return buildFocus(c, id, data, k);
+            case TYPE_HABITS:
+                return buildHabits(c, id, data, k);
+            case TYPE_MATRIX:
+                return buildMatrix(c, id, k);
+            case TYPE_CAL_MONTH:
+            case TYPE_CAL_WEEK:
+            case TYPE_TIMELINE:
+            case TYPE_FOCUS_STATS:
+            case TYPE_HABIT_RING:
+                return ChartWidgets.build(c, id, type, data, k);
+            default:
+                return buildList(c, id, type, k);
+        }
     }
 
     // ---- Actions -----------------------------------------------------------------------
@@ -151,14 +198,23 @@ final class Widgets {
         String title = week ? "Next 7 days" : cfg.optString("title", builtinTitle(key));
 
         rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
-        rv.setTextViewText(R.id.widget_title, title);
+        rv.setTextViewText(R.id.widget_title, week ? title : title + "  \u25BE");
         rv.setTextColor(R.id.widget_title, k.text);
         rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
         rv.setTextColor(R.id.widget_add_glyph, k.accentText);
         rv.setTextColor(R.id.widget_empty, k.muted);
         rv.setTextViewText(R.id.widget_empty, "Nothing here. Tap + to add a task.");
         rv.setOnClickPendingIntent(R.id.widget_add, act(c, id * 1000 + 1, "open", "launchAction", "quickAdd"));
-        rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openTasks"));
+        if (week) {
+            rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openTasks"));
+        } else {
+            // The title is a menu: it opens "Choose List" (see TasksWidgetConfigActivity).
+            Intent choose = new Intent(c, TasksWidgetConfigActivity.class).setAction("com.family.tasks.WIDGET_CHOOSE:" + id);
+            choose.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            choose.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            int pf = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+            rv.setOnClickPendingIntent(R.id.widget_title, PendingIntent.getActivity(c, id * 1000 + 2, choose, pf));
+        }
 
         Intent svc = new Intent(c, TasksWidgetService.class);
         svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
@@ -171,6 +227,42 @@ final class Widgets {
         Intent template = new Intent(c, WidgetActionActivity.class).setAction("com.family.tasks.WIDGET_ROW:" + id);
         template.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         rv.setPendingIntentTemplate(R.id.widget_list, PendingIntent.getActivity(c, id * 1000 + 3, template, flags));
+        return rv;
+    }
+
+    // ---- Eisenhower matrix: four lists with checkboxes ------------------------------------------------
+
+    private static final int[] MATRIX_LIST = { R.id.matrix_list_1, R.id.matrix_list_2, R.id.matrix_list_3, R.id.matrix_list_4 };
+    private static final int[] MATRIX_TITLE = { R.id.matrix_title_1, R.id.matrix_title_2, R.id.matrix_title_3, R.id.matrix_title_4 };
+
+    private static RemoteViews buildMatrix(Context c, int id, Colors k) {
+        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_matrix);
+        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        rv.setTextColor(R.id.widget_title, k.text);
+        rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
+        rv.setTextColor(R.id.widget_add_glyph, k.accentText);
+        rv.setOnClickPendingIntent(R.id.widget_add, act(c, id * 1000 + 1, "open", "launchAction", "quickAdd"));
+        rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openMatrix"));
+        // Quadrants in the app's order: I urgent, II high, III medium, IV low.
+        int[] priority = { 5, 3, 1, 0 };
+        int[] quadrant = { 0, 1, 2, 3 };
+        String[] names = { "Urgent & Important", "Not Urgent & Important", "Urgent & Unimportant", "Not Urgent & Unimportant" };
+        int[] colors = { k.urgent, k.high, k.medium, Color.parseColor("#22A06B") };
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+        for (int q = 0; q < 4; q++) {
+            rv.setTextViewText(MATRIX_TITLE[quadrant[q]], names[q]);
+            rv.setTextColor(MATRIX_TITLE[quadrant[q]], colors[q]);
+            Intent svc = new Intent(c, TasksWidgetService.class);
+            svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            svc.putExtra("type", TYPE_TASKS);
+            svc.putExtra("view", "prio:" + priority[q]);
+            svc.putExtra("compact", true);
+            svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+            rv.setRemoteAdapter(MATRIX_LIST[quadrant[q]], svc);
+            Intent template = new Intent(c, WidgetActionActivity.class).setAction("com.family.tasks.WIDGET_ROW:" + id + ":" + q);
+            template.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            rv.setPendingIntentTemplate(MATRIX_LIST[quadrant[q]], PendingIntent.getActivity(c, id * 1000 + 100 + q, template, flags));
+        }
         return rv;
     }
 

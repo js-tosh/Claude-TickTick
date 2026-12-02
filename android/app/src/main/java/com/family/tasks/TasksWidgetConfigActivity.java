@@ -3,11 +3,14 @@ package com.family.tasks;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,13 +18,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Asks which view a task widget shows when it is added (and when it is
- * reconfigured): the built-in views, or any folder or list, grouped as Local,
- * Cloud and Shared with me like the app's side panel.
+ * "Choose List": a sheet from the bottom with the built-in views, then Local,
+ * Cloud and Shared with me, each with its folders (tap the arrow to open one)
+ * and lists. Shown when a Tasks widget is added, when it is reconfigured, and
+ * when its title is tapped. The current choice has a check.
  */
 public class TasksWidgetConfigActivity extends Activity {
 
     private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private Widgets.Colors colors;
+    private String current = "inbox";
     private LinearLayout column;
 
     @Override
@@ -34,26 +40,66 @@ public class TasksWidgetConfigActivity extends Activity {
             finish();
             return;
         }
-        setTitle("What should this widget show?");
+        JSONObject data = WidgetStore.data(this);
+        colors = Widgets.Colors.of(this, data);
+        current = WidgetStore.config(this, widgetId).optString("key", "inbox");
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0x99000000);
+        root.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(colors.bg);
+        float r = dp(26);
+        bg.setCornerRadii(new float[] { r, r, r, r, 0, 0, 0, 0 });
+        card.setBackground(bg);
+        card.setPadding(dp(22), dp(20), dp(22), dp(12));
+        card.setClickable(true);
+        int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.82f);
+        root.addView(card, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height, Gravity.BOTTOM));
+
+        TextView title = new TextView(this);
+        title.setText("Choose List");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(colors.text);
+        title.setPadding(0, 0, 0, dp(10));
+        card.addView(title);
 
         ScrollView scroll = new ScrollView(this);
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        column.setPadding(pad, pad, pad, pad);
         scroll.addView(column);
-        setContentView(scroll);
+        card.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        JSONObject data = WidgetStore.data(this);
-        heading("Views", null);
-        choice("Inbox", "inbox", 0);
-        choice("Today", "today", 0);
-        choice("Next 7 days", "week", 0);
-        choice("All tasks", "all", 0);
+        TextView cancel = new TextView(this);
+        cancel.setText("Cancel");
+        cancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        cancel.setTypeface(Typeface.DEFAULT_BOLD);
+        cancel.setTextColor(colors.accent);
+        cancel.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        cancel.setPadding(dp(8), dp(12), dp(8), dp(12));
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        card.addView(cancel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(root);
 
-        JSONArray lists = data.optJSONArray("lists");
-        JSONArray folders = data.optJSONArray("folders");
-        if (lists == null) {
+        choice("📥", "Inbox", "inbox", 0);
+        choice("☀️", "Today", "today", 0);
+        choice("📅", "Next 7 days", "week", 0);
+        choice("☰", "All tasks", "all", 0);
+        if (data.optJSONArray("lists") == null) {
             note("Open the app once, so its lists show up here.");
             return;
         }
@@ -73,20 +119,28 @@ public class TasksWidgetConfigActivity extends Activity {
                 JSONObject folder = folders.getJSONObject(f);
                 if (!location.equals(folder.optString("location", "local"))) continue;
                 any = true;
-                choice("📁 " + folder.optString("name") + "  (whole folder)", "folder:" + folder.optString("id"), 0, folder.optString("name"));
+                String folderId = folder.optString("id");
+                LinearLayout inside = new LinearLayout(this);
+                inside.setOrientation(LinearLayout.VERTICAL);
+                boolean hasCurrent = ("folder:" + folderId).equals(current);
                 for (int l = 0; lists != null && l < lists.length(); l++) {
                     JSONObject list = lists.getJSONObject(l);
-                    if (folder.optString("id").equals(list.optString("folderId", ""))) {
-                        choice(list.optString("name"), "list:" + list.optString("id"), 1);
+                    if (folderId.equals(list.optString("folderId", ""))) {
+                        String key = "list:" + list.optString("id");
+                        if (key.equals(current)) hasCurrent = true;
+                        inside.addView(row("☰", list.optString("name"), key, 1, null));
                     }
                 }
+                inside.setVisibility(hasCurrent ? View.VISIBLE : View.GONE);
+                column.addView(row("📁", folder.optString("name"), "folder:" + folderId, 0, inside));
+                column.addView(inside);
             }
             for (int l = 0; lists != null && l < lists.length(); l++) {
                 JSONObject list = lists.getJSONObject(l);
                 if (list.optBoolean("isInbox") || !location.equals(list.optString("location", "local"))) continue;
-                if (!list.optString("folderId", "").isEmpty()) continue;
+                if (!list.optString("folderId", "").isEmpty() && !"null".equals(list.optString("folderId"))) continue;
                 any = true;
-                choice(list.optString("name"), "list:" + list.optString("id"), 0);
+                choice("☰", list.optString("name"), "list:" + list.optString("id"), 0);
             }
         } catch (Exception ignored) {}
         if (!any) note(needsSignIn ? "Nothing here yet. Cloud and shared lists arrive with sign-in." : "No lists yet.");
@@ -97,14 +151,14 @@ public class TasksWidgetConfigActivity extends Activity {
         h.setText(text.toUpperCase());
         h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         h.setTypeface(Typeface.DEFAULT_BOLD);
-        h.setAlpha(0.65f);
+        h.setTextColor(colors.muted);
         h.setPadding(0, dp(18), 0, dp(2));
         column.addView(h);
         if (subtitle != null) {
             TextView s = new TextView(this);
             s.setText(subtitle);
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            s.setAlpha(0.55f);
+            s.setTextColor(colors.muted);
             column.addView(s);
         }
     }
@@ -112,47 +166,89 @@ public class TasksWidgetConfigActivity extends Activity {
     private void note(String text) {
         TextView n = new TextView(this);
         n.setText(text);
-        n.setAlpha(0.6f);
+        n.setTextColor(colors.muted);
         n.setPadding(0, dp(8), 0, dp(8));
         column.addView(n);
     }
 
-    private void choice(String label, final String key, int indent) {
-        choice(label, key, indent, label);
+    private void choice(String icon, String label, String key, int indent) {
+        column.addView(row(icon, label, key, indent, null));
     }
 
-    private void choice(String label, final String key, int indent, final String title) {
-        TextView row = new TextView(this);
-        row.setText(label);
-        row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+    /**
+     * A row: icon, name, and a check when it is the current choice. A folder
+     * (children != null) also has an arrow that shows or hides its lists.
+     */
+    private View row(String icon, final String label, final String key, int indent, final LinearLayout children) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinHeight(dp(48));
-        row.setPadding(dp(indent * 20), 0, 0, 0);
-        row.setClickable(true);
+        row.setMinimumHeight(dp(52));
+        row.setPadding(dp(indent * 22), 0, 0, 0);
+
+        TextView ic = new TextView(this);
+        ic.setText(icon);
+        ic.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        ic.setTextColor(colors.muted);
+        ic.setGravity(Gravity.CENTER);
+        row.addView(ic, new LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView name = new TextView(this);
+        name.setText(label);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        name.setTextColor(colors.text);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setPadding(dp(8), 0, 0, 0);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (key.equals(current)) {
+            TextView check = new TextView(this);
+            check.setText("✓");
+            check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            check.setTextColor(colors.accent);
+            check.setGravity(Gravity.CENTER);
+            row.addView(check, new LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                pick(key, title);
+                pick(key, label);
             }
         });
-        column.addView(row);
+        if (children != null) {
+            final TextView arrow = new TextView(this);
+            arrow.setText(children.getVisibility() == View.VISIBLE ? "▴" : "▾");
+            arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            arrow.setTextColor(colors.muted);
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean open = children.getVisibility() == View.VISIBLE;
+                    children.setVisibility(open ? View.GONE : View.VISIBLE);
+                    arrow.setText(open ? "▾" : "▴");
+                }
+            });
+            row.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(52)));
+        }
+        return row;
     }
 
     private void pick(String key, String title) {
-        String shownTitle = title;
+        String shown = title;
         switch (key) {
             case "inbox":
             case "today":
             case "week":
             case "all":
-                shownTitle = Widgets.builtinTitle(key);
+                shown = Widgets.builtinTitle(key);
                 break;
             default:
                 break;
         }
-        WidgetStore.saveConfig(this, widgetId, key, shownTitle);
-        AppWidgetManager manager = AppWidgetManager.getInstance(this);
-        Widgets.update(this, manager, widgetId, Widgets.TYPE_TASKS);
+        WidgetStore.saveConfig(this, widgetId, key, shown);
+        Widgets.update(this, AppWidgetManager.getInstance(this), widgetId, Widgets.TYPE_TASKS);
         setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
         finish();
     }

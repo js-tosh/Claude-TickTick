@@ -16,7 +16,13 @@ public class TasksWidgetService extends RemoteViewsService {
 
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext(), intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0), intent.getStringExtra("type"));
+        return new Factory(
+            getApplicationContext(),
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0),
+            intent.getStringExtra("type"),
+            intent.getStringExtra("view"),
+            intent.getBooleanExtra("compact", false)
+        );
     }
 
     static final class Row {
@@ -32,13 +38,19 @@ public class TasksWidgetService extends RemoteViewsService {
         private final Context context;
         private final int widgetId;
         private final String type;
+        /** A fixed view (the matrix's quadrants), or null: the one this widget was configured with. */
+        private final String fixedView;
+        /** Matrix quadrants: a smaller row without the due date. */
+        private final boolean compact;
         private final List<Row> rows = new ArrayList<>();
         private Widgets.Colors colors;
 
-        Factory(Context context, int widgetId, String type) {
+        Factory(Context context, int widgetId, String type, String fixedView, boolean compact) {
             this.context = context;
             this.widgetId = widgetId;
             this.type = type == null ? Widgets.TYPE_TASKS : type;
+            this.fixedView = fixedView;
+            this.compact = compact;
         }
 
         @Override
@@ -49,22 +61,12 @@ public class TasksWidgetService extends RemoteViewsService {
             rows.clear();
             JSONObject data = WidgetStore.data(context);
             colors = Widgets.Colors.of(context, data);
-            String key = Widgets.TYPE_WEEK.equals(type) ? "week" : WidgetStore.config(context, widgetId).optString("key", "inbox");
+            String key = fixedView != null
+                ? fixedView
+                : Widgets.TYPE_WEEK.equals(type) ? "week" : WidgetStore.config(context, widgetId).optString("key", "inbox");
             try {
-                if ("week".equals(key)) {
-                    JSONArray groups = data.optJSONArray("week");
-                    for (int g = 0; groups != null && g < groups.length(); g++) {
-                        JSONObject group = groups.getJSONObject(g);
-                        Row h = new Row();
-                        h.header = true;
-                        h.text = group.optString("label");
-                        rows.add(h);
-                        addTasks(group.optJSONArray("tasks"));
-                    }
-                } else {
-                    JSONObject views = data.optJSONObject("views");
-                    addTasks(views == null ? null : views.optJSONArray(key));
-                }
+                JSONObject views = data.optJSONObject("views");
+                addTasks(views == null ? null : views.optJSONArray(key));
             } catch (Exception ignored) {}
         }
 
@@ -72,6 +74,12 @@ public class TasksWidgetService extends RemoteViewsService {
             for (int i = 0; tasks != null && i < tasks.length(); i++) {
                 JSONObject t = tasks.getJSONObject(i);
                 Row r = new Row();
+                if (t.has("h")) { // a day heading ("Today", "No date", ...)
+                    r.header = true;
+                    r.text = t.optString("h");
+                    rows.add(r);
+                    continue;
+                }
                 r.id = t.optString("id");
                 r.text = t.optString("t");
                 r.meta = t.optString("m");
@@ -102,7 +110,7 @@ public class TasksWidgetService extends RemoteViewsService {
                 h.setTextColor(R.id.header_text, k.muted);
                 return h;
             }
-            RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_task_item);
+            RemoteViews rv = new RemoteViews(context.getPackageName(), compact ? R.layout.widget_matrix_item : R.layout.widget_task_item);
             rv.setTextViewText(R.id.item_title, r.text);
             rv.setTextColor(R.id.item_title, k.text);
             if (r.meta.isEmpty()) {
