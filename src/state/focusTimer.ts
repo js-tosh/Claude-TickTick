@@ -196,6 +196,14 @@ export async function applyFocusButtonPresses(presses: { at: number; actionId: s
   syncAlarms(snap.timer);
 }
 
+/**
+ * The alarm sound changed: its channel is new, so schedule the running
+ * phase's alarm again on it. (An alarm already ringing keeps its sound.)
+ */
+export function resyncFocusAlarms() {
+  syncAlarms(snap.timer);
+}
+
 /** A session started from a habit checks that habit in for today when it ends. */
 async function checkInLinkedHabit(habitId: string | null): Promise<Habit | null> {
   if (!habitId) return null;

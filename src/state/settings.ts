@@ -12,10 +12,12 @@ export interface Settings {
   alarmSound: AlarmSound | null;
   /** A short "ting" when a task is ticked off. */
   completeSound: boolean;
+  /** Sound for task and habit reminders; null = the phone's notification sound. */
+  reminderSound: AlarmSound | null;
 }
 
 const KEY = 'tt.settings';
-const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true };
+const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true, reminderSound: null };
 
 function load(): Settings {
   try {
@@ -23,9 +25,8 @@ function load(): Settings {
     if (!raw) return defaults;
     const v = JSON.parse(raw) as Partial<Settings>;
     const focusMin = (FOCUS_MIN_OPTIONS as readonly number[]).includes(v.focusMin ?? 0) ? (v.focusMin as FocusMinutes) : FOCUS_MIN;
-    const alarmSound =
-      v.alarmSound && typeof v.alarmSound.uri === 'string' && typeof v.alarmSound.title === 'string' ? v.alarmSound : null;
-    return { focusMin, alarmSound, completeSound: v.completeSound !== false };
+    const sound = (s: AlarmSound | null | undefined) => (s && typeof s.uri === 'string' && typeof s.title === 'string' ? s : null);
+    return { focusMin, alarmSound: sound(v.alarmSound), completeSound: v.completeSound !== false, reminderSound: sound(v.reminderSound) };
   } catch {
     return defaults;
   }

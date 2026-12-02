@@ -2808,7 +2808,15 @@ input.select {
   background: var(--accent);
 }
 .sound-title {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The side note gives up its room first, so the sound's name stays readable. */
+.sound-note {
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3380,4 +3388,55 @@ button.session-main:hover {
   color: var(--accent);
   font: inherit;
   text-decoration: underline;
+}
+
+/* Sound settings: a row per sound, opening to the phone's sounds */
+.sound-setting {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.sound-setting-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text);
+}
+.sound-setting-head svg {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+.sound-setting.open .sound-setting-head svg {
+  transform: rotate(180deg);
+}
+.sound-setting-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sound-setting-label {
+  font-weight: 600;
+}
+.sound-setting-current {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-size: 14px;
+}
+.sound-setting-body {
+  padding: 0 12px 10px;
+  border-top: 1px solid var(--border);
+}
+.sound-setting-body .sound-list {
+  max-height: 320px;
+  overflow-y: auto;
 }

@@ -81,6 +81,17 @@ public class FocusAlarmPlugin extends Plugin {
             .build();
     }
 
+    /** Reminders play at notification volume; the focus alarm at alarm volume. */
+    private static AudioAttributes attributesFor(String usage) {
+        if ("notification".equals(usage)) {
+            return new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        }
+        return alarmAttributes();
+    }
+
     @PluginMethod
     public void listRingtones(PluginCall call) {
         JSArray out = new JSArray();
@@ -125,7 +136,7 @@ public class FocusAlarmPlugin extends Plugin {
         try {
             preview = RingtoneManager.getRingtone(getContext(), Uri.parse(uri));
             if (preview != null) {
-                preview.setAudioAttributes(alarmAttributes());
+                preview.setAudioAttributes(attributesFor(call.getString("usage", "alarm")));
                 preview.play();
             }
         } catch (Exception e) {
@@ -156,18 +167,28 @@ public class FocusAlarmPlugin extends Plugin {
         super.handleOnPause();
     }
 
-    /** Create the channel if it does not exist yet (a channel's sound cannot change afterwards). */
+    /**
+     * Create the channel if it does not exist yet (a channel's sound cannot
+     * change afterwards, so each sound has its own channel). usage "alarm"
+     * (focus timer: alarm volume, the app's chime by default) or "notification"
+     * (reminders: notification volume, the phone's notification sound by
+     * default). group "task" / "habit" / "focus" remembers the channel for
+     * notifications posted from here.
+     */
     @PluginMethod
     public void ensureChannel(PluginCall call) {
+        String id = call.getString("id");
+        String group = call.getString("group");
+        if (id != null && group != null) NotificationActions.setChannel(getContext(), group, id);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             call.resolve();
             return;
         }
-        String id = call.getString("id");
         if (id == null || id.isEmpty()) {
             call.reject("id is required");
             return;
         }
+        String usage = call.getString("usage", "alarm");
         NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager.getNotificationChannel(id) == null) {
             NotificationChannel channel = new NotificationChannel(id, call.getString("name", "Focus timer alarm"), NotificationManager.IMPORTANCE_HIGH);
@@ -175,10 +196,11 @@ public class FocusAlarmPlugin extends Plugin {
             channel.enableVibration(true);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             String sound = call.getString("soundUri");
-            Uri soundUri = sound != null && !sound.isEmpty()
-                ? Uri.parse(sound)
-                : Uri.parse("android.resource://" + getContext().getPackageName() + "/raw/focus_alarm");
-            channel.setSound(soundUri, alarmAttributes());
+            Uri soundUri;
+            if (sound != null && !sound.isEmpty()) soundUri = Uri.parse(sound);
+            else if ("notification".equals(usage)) soundUri = Settings.System.DEFAULT_NOTIFICATION_URI;
+            else soundUri = Uri.parse("android.resource://" + getContext().getPackageName() + "/raw/focus_alarm");
+            channel.setSound(soundUri, attributesFor(usage));
             manager.createNotificationChannel(channel);
         }
         call.resolve();

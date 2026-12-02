@@ -7,6 +7,7 @@ import { updateSettings, useSettings } from '../../state/settings';
 import { CopyIcon, DownloadIcon, MoonIcon, PasteIcon, SunIcon, UploadIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { ReminderSettings } from '../BackgroundNotice';
+import { FocusSoundSetting, ReminderSoundSetting } from '../SoundSetting';
 
 interface Props {
   stats: { folders: number; lists: number; tasks: number; habits: number; sessions: number };
@@ -150,6 +151,13 @@ export function SettingsDialog({ stats }: Props) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="settings-section">
+        <h3>Sounds</h3>
+        <ReminderSoundSetting />
+        <FocusSoundSetting />
+        {!isNative && <p className="muted small">Reminder and Pomodoro alarm sounds are picked in the Android app.</p>}
         <label className="switch-row">
           <span>
             Completion sound

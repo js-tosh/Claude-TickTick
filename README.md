@@ -11,7 +11,7 @@ The app has four tabs along the bottom:
 | **Tasks** | Folders → lists → tasks → subtasks. Inbox, Today, Next 7 Days, All, Completed, tags, search. Due date and time, priority, notes, repeat. Priorities Urgent, High, Medium and Low (the default). Quick-add shortcuts such as `Pay rent tomorrow 3pm !urgent #home @Work` (`@` sends the task to a list or folder by name; a time also sets a reminder); the ⤢ button next to the box creates the task and opens the full editor right away. Reminders: a notification at the due time or up to a day before, with Mark done and Snooze buttons; all-day tasks can remind at a chosen time. If the task is still not done 15 minutes later, a follow-up asks "Snooze it?" (15 minutes, 30 minutes, 1 hour or 1 day) and asks again up to two more times, 15 minutes apart, until you mark it done or snooze it. **Long-press** a task or a list to select several (tap to add more), then **Move to…** or **Delete**; on a phone you can **swipe right from the left side** of the screen to open the lists panel. A soft *ting* plays when you complete a task (Settings → Appearance turns it off). On phones the floating + button opens the quick-add bar, with a **Task / Note** switch. **Notes** have a title and a page of text (with the same dates and reminders) instead of a checkbox. The side panel has three places for lists: **Local** (on this phone), **Cloud** and **Shared with me** (coming with sign-in, see [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)); a task's **Move to** picks Location → Folder → List. |
 | **Matrix** | Eisenhower matrix: four quadrants, one per priority: Urgent, High, Medium and Low. Tap a task to edit it, tick it off in place, or use the quadrant's + to add one with that priority. |
 | **Calendar** | Month, week and day views of every task with a due date. Tap a day to see it or add a task on it; tap a task to edit it. |
-| **Focus** | Name what you're working on and press **Focus**: a focus block (15, 20, 25 or 30 minutes, set with the gear icon), then an alarm. The break only starts when you tap **Start break**, or tap **Skip break** to go straight into the next block (both in the app and on the notification). Each alarm rings 3 times, then repeats every 5 minutes until you continue; nothing counts while it waits. Same at the end of the break, except that the break keeps counting until you start focusing. **Schedule session** picks a total length in 45-minute steps and ends on its own. Every session asks for a 1–5 usefulness rating and is kept in the history, with totals per activity. Tap a session in the history for its total focus and break time, and how many breaks were done in the 5 minutes, went over (and by how much), or were skipped. The gear icon also lets you pick the alarm sound from the phone's ringtones. |
+| **Focus** | Name what you're working on and press **Focus**: a focus block (15, 20, 25 or 30 minutes, set with the gear icon), then an alarm. The break only starts when you tap **Start break**, or tap **Skip break** to go straight into the next block (both in the app and on the notification). Each alarm rings 3 times, then repeats every 5 minutes until you continue; nothing counts while it waits. Same at the end of the break, except that the break keeps counting until you start focusing. **Schedule session** picks a total length in 45-minute steps and ends on its own. Every session asks for a 1–5 usefulness rating and is kept in the history, with totals per activity. Tap a session in the history for its total focus and break time, and how many breaks were done in the 5 minutes, went over (and by how much), or were skipped. The gear icon (or **Settings & backup → Sounds**) picks the alarm sound from the phone's sounds. |
 | **Habits** | Up to 4 habits. Each habit's page has **Start Pomodoro**, which runs a focus session for it and checks the habit in for today when you press End. Each has an icon, a schedule (every day, chosen weekdays, or every few days), a daily goal ("achieve it all" or an amount such as 8 glasses), a start date, goal days, a section (Morning, Afternoon, Night, Others) and reminders. The tracker shows the last 7 days; each habit opens to its streak, check-in rate, goal progress, month calendar and notes. |
 
 ## Install on an Android phone
@@ -37,6 +37,19 @@ arrive. It then asks to run in the background without battery restrictions;
 allow that too, or Android may hold back reminders while the app is closed.
 **☰ → Settings & backup → Reminders** shows the status and can send a test
 reminder (close the app and wait a minute).
+
+**☰ → Settings & backup → Sounds** picks the sounds:
+
+- **Reminders**: task and habit reminders, played at notification volume.
+  *Phone default* follows the phone's notification sound.
+- **Pomodoro alarm**: end of a focus block or break, played at alarm volume
+  (also under the gear icon on the Focus tab).
+- **Completion sound**: the soft ting when you tick off a task, on or off.
+
+Each list has notification sounds, alarm sounds and ringtones from the phone,
+with ▶ to preview. Reminders that are already set switch to the new sound.
+**More options in Android settings** opens the channel's settings for
+vibration, the lock screen and Do Not Disturb.
 
 ### Home-screen widgets
 

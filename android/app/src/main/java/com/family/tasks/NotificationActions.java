@@ -50,7 +50,8 @@ public class NotificationActions extends BroadcastReceiver {
     static final int BREAK_MIN = 5;
     /** Reminders, snoozes and follow-ups posted from here (the app's own scheduling uses 10000-19999 and 30000-39999). */
     static final int NATIVE_TASK_ID_BASE = 23000;
-    static final String TASK_CHANNEL = "task-reminders";
+    /** Task reminders' channel until the app says otherwise (each reminder sound has its own channel). */
+    static final String DEFAULT_TASK_CHANNEL = "task-reminders";
     static final int QUICK_SNOOZE_MIN = 15;
     /** Up to this many "still open, snooze?" follow-ups, this far apart (src/lib/taskReminders.ts). */
     static final int FOLLOW_UPS = 3;
@@ -282,7 +283,7 @@ public class NotificationActions extends BroadcastReceiver {
         actions.put(new JSONObject().put("id", "snooze").put("title", "Snooze " + QUICK_SNOOZE_MIN + " min"));
         if (followUp > 0) actions.put(new JSONObject().put("id", "snoozeMore").put("title", "Snooze…").put("dialog", true));
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ? new Notification.Builder(c, TASK_CHANNEL)
+            ? new Notification.Builder(c, channel(c, "task", DEFAULT_TASK_CHANNEL))
             : new Notification.Builder(c);
         b.setSmallIcon(R.drawable.ic_stat_tasks)
             .setColor(Color.parseColor("#4772fa"))
@@ -389,6 +390,15 @@ public class NotificationActions extends BroadcastReceiver {
     /** The timer notification's state, for the focus widget; null when no session runs. */
     static JSONObject focusStatus(Context c) {
         return json(c, FOCUS_STATUS);
+    }
+
+    /** The channel the app uses for a group ("task", "habit", "focus"), so a notification posted here sounds the same. */
+    static void setChannel(Context c, String group, String id) {
+        prefs(c).edit().putString("channel:" + group, id).apply();
+    }
+
+    static String channel(Context c, String group, String fallback) {
+        return prefs(c).getString("channel:" + group, fallback);
     }
 
     /** The app is about to plan every reminder itself: drop all of those posted from here. */

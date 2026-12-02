@@ -23,8 +23,10 @@ import { getSettings, type AlarmSound } from '../state/settings';
 const FOCUS_CHANNEL_PREFIX = 'focus-alarm-';
 const LEGACY_FOCUS_CHANNELS = ['focus-alarm', 'focus-alarm-v2'];
 const PREV_CHANNEL_KEY = 'tt.focusChannel';
+/** Reminder channels with the phone's default sound; a chosen sound gets its own channel (see reminderChannelId). */
 const HABIT_CHANNEL = 'habit-reminders';
 const TASK_CHANNEL = 'task-reminders';
+const PREV_REMINDER_CHANNELS_KEY = 'tt.reminderChannels';
 const FOCUS_IDS: [number, number] = [1000, 1999];
 const TASK_IDS: [number, number] = [10000, 19999];
 /** Reminders posted by the old snooze (before snoozes were stored on the task); cleared on every sync. */
@@ -64,12 +66,68 @@ const ICON_COLOR = '#4772fa';
 
 export type NotificationPermission = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
+function soundHash(uri: string): string {
+  let h = 0;
+  for (const ch of uri) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+
 /** Channel id for the current alarm sound choice. */
 export function focusChannelId(sound: AlarmSound | null = getSettings().alarmSound): string {
   if (!sound) return `${FOCUS_CHANNEL_PREFIX}chime`;
-  let h = 0;
-  for (const ch of sound.uri) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `${FOCUS_CHANNEL_PREFIX}${h.toString(36)}`;
+  return `${FOCUS_CHANNEL_PREFIX}${soundHash(sound.uri)}`;
+}
+
+/**
+ * Channel id for task or habit reminders with the chosen reminder sound. The
+ * phone's default sound keeps the original channels, so nothing changes for
+ * anyone who never picks a sound.
+ */
+export function reminderChannelId(kind: 'task' | 'habit', sound: AlarmSound | null = getSettings().reminderSound): string {
+  const base = kind === 'task' ? TASK_CHANNEL : HABIT_CHANNEL;
+  return sound ? `${base}-${soundHash(sound.uri)}` : base;
+}
+
+/**
+ * Make sure the reminder channels for the chosen sound exist, and drop the
+ * ones of the previous choice. Reminders already scheduled on those channels
+ * must be scheduled again (TaskReminderSync and HabitReminderSync do that when
+ * the sound changes).
+ */
+export async function ensureReminderChannels(): Promise<{ task: string; habit: string }> {
+  const sound = getSettings().reminderSound;
+  const ids = { task: reminderChannelId('task', sound), habit: reminderChannelId('habit', sound) };
+  if (!isNative) return ids;
+  let prev: { task?: string; habit?: string } = {};
+  try {
+    prev = JSON.parse(localStorage.getItem(PREV_REMINDER_CHANNELS_KEY) ?? '{}') as typeof prev;
+  } catch {
+    /* ignore */
+  }
+  for (const kind of ['task', 'habit'] as const) {
+    const old = prev[kind];
+    if (old && old !== ids[kind]) await FocusAlarm.deleteChannel({ id: old }).catch(() => undefined);
+    await FocusAlarm.ensureChannel({
+      id: ids[kind],
+      name: (kind === 'task' ? 'Task reminders' : 'Habit reminders') + (sound ? ` (${sound.title})` : ''),
+      description: kind === 'task' ? 'Reminders for tasks with a due time' : 'Reminders to check in on your habits',
+      soundUri: sound?.uri ?? null,
+      usage: 'notification',
+      group: kind,
+    }).catch(() => undefined);
+  }
+  try {
+    localStorage.setItem(PREV_REMINDER_CHANNELS_KEY, JSON.stringify(ids));
+  } catch {
+    /* ignore */
+  }
+  return ids;
+}
+
+/** Open the task reminders' channel in Android settings (sound, vibration, pop-up). */
+export async function openReminderSettings(): Promise<void> {
+  const { task } = await ensureReminderChannels();
+  await FocusAlarm.openChannelSettings({ id: task });
 }
 
 /** Create the channel for the chosen sound and drop the one used before. */
@@ -91,6 +149,8 @@ export async function ensureFocusChannel(): Promise<string> {
     name: sound ? `Focus timer alarm (${sound.title})` : 'Focus timer alarm',
     description: 'Rings when a focus block or a break ends, and repeats until you confirm',
     soundUri: sound?.uri ?? null,
+    usage: 'alarm',
+    group: 'focus',
   });
   try {
     localStorage.setItem(PREV_CHANNEL_KEY, id);
@@ -109,14 +169,6 @@ export async function openFocusAlarmSettings(): Promise<void> {
 let channelsReady: Promise<void> | null = null;
 function ensureChannels(): Promise<void> {
   channelsReady ??= (async () => {
-    await LocalNotifications.createChannel({
-      id: TASK_CHANNEL,
-      name: 'Task reminders',
-      description: 'Reminders for tasks with a due time',
-      importance: 4,
-      visibility: 1,
-      vibration: true,
-    });
     await LocalNotifications.registerActionTypes({
       types: [
         {
@@ -146,14 +198,6 @@ function ensureChannels(): Promise<void> {
         { id: ACTION_TO_FOCUS, actions: [{ id: CONFIRM_ACTION_ID, title: 'Start focus', foreground: true }] },
         { id: ACTION_DONE, actions: [{ id: CONFIRM_ACTION_ID, title: 'Rate session', foreground: true }] },
       ],
-    });
-    await LocalNotifications.createChannel({
-      id: HABIT_CHANNEL,
-      name: 'Habit reminders',
-      description: 'Reminders to check in on your habits',
-      importance: 4,
-      visibility: 1,
-      vibration: true,
     });
   })().catch(() => undefined);
   return channelsReady;
@@ -377,6 +421,7 @@ export function scheduleHabitReminders(habits: Habit[], logsByHabit: Map<string,
   if (!isNative) return Promise.resolve();
   return serial(async () => {
     await ensureChannels();
+    const channels = await ensureReminderChannels();
     await cancelPendingInRange(HABIT_IDS);
     await setButtonFixes('habit', []);
     const plan = planHabitReminders(habits, logsByHabit, new Date(), HABIT_HORIZON_DAYS);
@@ -386,7 +431,7 @@ export function scheduleHabitReminders(habits: Habit[], logsByHabit: Map<string,
       id: HABIT_IDS[0] + i,
       title: habitNotificationTitle(p.habit),
       body: p.followUp ? 'Still to do today. Tap to check in.' : 'Time to check in.',
-      channelId: HABIT_CHANNEL,
+      channelId: channels.habit,
       schedule: { at: p.at, allowWhileIdle: true },
       isExactNotification: exact,
       // A constant reminder stays pinned until it is tapped or the habit is checked in.
@@ -417,7 +462,7 @@ export function clearDeliveredHabitReminders(habit: Pick<Habit, 'icon' | 'name'>
 // Task reminders
 // ---------------------------------------------------------------------------
 
-function taskNotification(p: PlannedTaskReminder, id: number, followIds: number[]): LocalNotificationSchema {
+function taskNotification(p: PlannedTaskReminder, id: number, followIds: number[], channelId: string): LocalNotificationSchema {
   const { task, at, followUp } = p;
   const when = task.dueDate ? formatDueLabel(task.dueDate, task.dueTime) : '';
   const note = task.kind === 'note';
@@ -429,7 +474,7 @@ function taskNotification(p: PlannedTaskReminder, id: number, followIds: number[
       ? `Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day.`
       : snippet || (task.dueTime ? `Due ${when}` : `Due today`),
     actionTypeId: note ? ACTION_NOTE : followUp ? ACTION_TASK_FOLLOW : ACTION_TASK,
-    channelId: TASK_CHANNEL,
+    channelId,
     schedule: { at, allowWhileIdle: true },
     autoCancel: true,
     smallIcon: SMALL_ICON,
@@ -449,6 +494,7 @@ export function scheduleTaskReminders(tasks: Task[]): Promise<unknown> {
   if (!isNative) return Promise.resolve();
   return serial(async () => {
     await ensureChannels();
+    const channels = await ensureReminderChannels();
     // The app is looking at the tasks now, so anything posted natively from a watch or lock screen is replaced.
     await FocusAlarm.cancelNativeTaskPosts().catch(() => undefined);
     await cancelPendingInRange(TASK_IDS);
@@ -470,7 +516,7 @@ export function scheduleTaskReminders(tasks: Task[]): Promise<unknown> {
         const slot = slots.get(p.task.id) ?? 0;
         const followIds: number[] = [];
         for (let k = p.followUp + 1; k <= FOLLOW_UPS; k++) followIds.push(idOf(slot, k));
-        return { ...taskNotification(p, idOf(slot, p.followUp), p.task.kind === 'note' ? [] : followIds), isExactNotification: exact };
+        return { ...taskNotification(p, idOf(slot, p.followUp), p.task.kind === 'note' ? [] : followIds, channels.task), isExactNotification: exact };
       });
     await LocalNotifications.schedule({ notifications });
     await setButtonFixes('task', notifications.map((n) => fixFor(n, buttonsFor(n))));
@@ -489,6 +535,7 @@ export function sendTestReminder(): Promise<unknown> {
   if (!isNative) return Promise.resolve();
   return serial(async () => {
     await ensureChannels();
+    const channels = await ensureReminderChannels();
     const exact = await exactAllowed();
     await LocalNotifications.cancel({ notifications: [{ id: TEST_REMINDER_ID }] }).catch(() => undefined);
     await LocalNotifications.schedule({
@@ -497,7 +544,7 @@ export function sendTestReminder(): Promise<unknown> {
           id: TEST_REMINDER_ID,
           title: 'Test reminder',
           body: 'Reminders reach you even with the app closed.',
-          channelId: TASK_CHANNEL,
+          channelId: channels.task,
           schedule: { at: new Date(Date.now() + 60_000), allowWhileIdle: true },
           isExactNotification: exact,
           autoCancel: true,

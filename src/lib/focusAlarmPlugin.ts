@@ -11,9 +11,21 @@ export interface Ringtone {
 /** JS side of android/app/src/main/java/com/family/tasks/FocusAlarmPlugin.java */
 export interface FocusAlarmPlugin {
   listRingtones(): Promise<{ ringtones: Ringtone[] }>;
-  preview(options: { uri: string | null }): Promise<void>;
+  /** usage: 'alarm' plays at alarm volume (focus alarm), 'notification' at notification volume (reminders). */
+  preview(options: { uri: string | null; usage?: SoundUsage }): Promise<void>;
   stopPreview(): Promise<void>;
-  ensureChannel(options: { id: string; name: string; description: string; soundUri: string | null }): Promise<void>;
+  /**
+   * Create a notification channel with this sound (null: the app's chime for alarms, the phone's
+   * notification sound for reminders). group lets notifications posted natively use the same channel.
+   */
+  ensureChannel(options: {
+    id: string;
+    name: string;
+    description: string;
+    soundUri: string | null;
+    usage?: SoundUsage;
+    group?: 'task' | 'habit' | 'focus';
+  }): Promise<void>;
   deleteChannel(options: { id: string }): Promise<void>;
   openChannelSettings(options: { id: string }): Promise<void>;
   /** Ring the showing focus alarm again at these times (ms since epoch). Replaces earlier ones. */
@@ -53,6 +65,8 @@ export interface LaunchAction {
   taskId?: string;
   habitId?: string;
 }
+
+export type SoundUsage = 'alarm' | 'notification';
 
 export type ButtonFixGroup = 'task' | 'habit' | 'focus' | 'snooze';
 

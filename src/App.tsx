@@ -9,6 +9,7 @@ import { useToday } from './hooks/useToday';
 import { runTopBackHandler, useBackHandler } from './lib/backStack';
 import { useSwipeSidebar } from './lib/useSwipeSidebar';
 import { useLaunchActions } from './state/launchActions';
+import { useSettings } from './state/settings';
 import { useWidgetSync } from './state/widgetSync';
 import { groupLogs } from './lib/habitStats';
 import {
@@ -123,6 +124,8 @@ function TasksTab({ folders, lists, inbox, tasks }: { folders: Folder[]; lists: 
 function TaskReminderSync({ tasks }: { tasks: Task[] }) {
   const today = useToday();
   const resumes = useResumeCount();
+  // A new reminder sound means a new channel: everything is scheduled again on it.
+  const sound = useSettings().reminderSound?.uri ?? '';
   // Only what can affect the schedule, so typing in a task's notes doesn't re-sync.
   const key = useMemo(
     () =>
@@ -139,7 +142,7 @@ function TaskReminderSync({ tasks }: { tasks: Task[] }) {
     const t = setTimeout(() => void applyQueuedActions().then((changed) => (changed ? undefined : scheduleTaskReminders(tasks))), 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, today, resumes]);
+  }, [key, today, resumes, sound]);
   return null;
 }
 
@@ -149,11 +152,12 @@ function HabitReminderSync() {
   const resumes = useResumeCount();
   const habits = useLiveQuery(() => db.habits.toArray(), []);
   const logs = useLiveQuery(() => db.habitLogs.where('date').aboveOrEqual(today).toArray(), [today]);
+  const sound = useSettings().reminderSound?.uri ?? '';
   useEffect(() => {
     if (!isNative || !habits || !logs) return;
     const t = setTimeout(() => void scheduleHabitReminders(habits, groupLogs(logs)), 800);
     return () => clearTimeout(t);
-  }, [habits, logs, resumes]);
+  }, [habits, logs, resumes, sound]);
   return null;
 }
 
