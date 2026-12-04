@@ -11,7 +11,7 @@
  *    answered for real (not from a cache).
  *  - Local-only items are never touched.
  */
-import { liveQuery } from 'dexie';
+import { liveQuery, type Table } from 'dexie';
 import { db } from '../db/db';
 import { locationOf, type Folder, type List, type Task } from '../db/types';
 import type { CloudUser } from './auth';
@@ -132,7 +132,8 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
   }
 
   async function applyLocal(p: Record<Kind, Plan>, local: Record<Kind, Scope>) {
-    const tables = { folders: db.folders, lists: db.lists, tasks: db.tasks } as const;
+    // The three tables are used the same way here, so treat them as one shape.
+    const tables = { folders: db.folders, lists: db.lists, tasks: db.tasks } as unknown as Record<Kind, Table<SyncDoc, string>>;
     const empty = KINDS.every((k) => !p[k].pull.length && !p[k].localDelete.length && !p[k].settled.size && !p[k].forget.length);
     if (empty) return;
     await db.transaction('rw', [db.folders, db.lists, db.tasks, db.syncShadow], async () => {
@@ -154,7 +155,7 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
             void _owner;
             return kind === 'tasks' ? item : { ...item, location: 'cloud' };
           });
-          await tables[kind].bulkPut(rows as never[]);
+          await tables[kind].bulkPut(rows as SyncDoc[]);
           await db.syncShadow.bulkPut(pulled.map((d) => ({ key: keyOf(kind, d.id), at: d.updatedAt })));
         }
         if (plan.localDelete.length) {
