@@ -8,7 +8,7 @@ Everything here is on the free **Spark** plan. No card is needed.
 ## 1. Create the project
 
 1. Go to <https://console.firebase.google.com> and sign in with your Google account.
-2. **Create a project** (or **Add project**). Name it, for example, `just-do-it`.
+2. **Create a project** (or **Add project**). Name it, for example, `just-task-it`.
 3. Google Analytics: turn it **off** (not needed). Click **Create project**.
 
 ## 2. Turn on sign-in
@@ -31,7 +31,7 @@ Everything here is on the free **Spark** plan. No card is needed.
 
 1. Project overview (house icon) → **Add app** → Android icon.
 2. **Android package name:** `com.family.tasks`
-3. **App nickname:** `Just Do-IT! Android`
+3. **App nickname:** `Just Task-it Android`
 4. **Debug signing certificate SHA-1:**
    `6C:69:A7:40:EC:DE:C3:74:74:D3:3C:CD:67:F4:1A:39:D6:4F:8A:D3`
 5. **Register app**, then click **Next** through the remaining steps (the app is
@@ -50,7 +50,7 @@ Google sign-in only works for apps signed with a registered key.
 ## 5. Register the web app
 
 1. **Project settings → General → Your apps → Add app** → Web icon (`</>`).
-2. Nickname `Just Do-IT! Web`. Leave Firebase Hosting unticked. **Register app**.
+2. Nickname `Just Task-it Web`. Leave Firebase Hosting unticked. **Register app**.
 3. It shows a `firebaseConfig = { apiKey: ..., authDomain: ..., projectId: ..., ... }` block.
 
 ## 6. Send Claude these two things

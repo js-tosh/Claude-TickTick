@@ -1,4 +1,4 @@
-# Just Do-IT! — a personal TickTick-style app for Android
+# Just Task-it — a personal TickTick-style app for Android
 
 To-do lists, a calendar, a Pomodoro focus timer and a habit tracker for you and
 your family. No account, no server, no subscription: everything is stored on
@@ -53,7 +53,7 @@ vibration, the lock screen and Do Not Disturb.
 
 ### Home-screen widgets
 
-Long-press the home screen → **Widgets** → **Just Do-IT!**. Ten widgets:
+Long-press the home screen → **Widgets** → **Just Task-it**. Ten widgets:
 
 - **Tasks**: any view, folder or list. Tap the title for **Choose List**
   (Local, Cloud and Shared with me; folders open with the arrow). Tasks are

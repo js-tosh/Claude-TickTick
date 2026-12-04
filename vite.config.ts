@@ -16,8 +16,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Just Do-IT!',
-        short_name: 'Just Do-IT!',
+        name: 'Just Task-it',
+        short_name: 'Just Task-it',
         description: 'Offline-first to-do lists with folders, tags and priorities.',
         theme_color: '#4772fa',
         background_color: '#ffffff',
