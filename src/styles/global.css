@@ -315,6 +315,8 @@ code {
 }
 
 input[type='text'],
+input[type='email'],
+input[type='password'],
 input[type='search'],
 input[type='date'],
 input[type='time'],
@@ -328,6 +330,8 @@ textarea {
   min-width: 0;
 }
 input[type='text']:focus,
+input[type='email']:focus,
+input[type='password']:focus,
 input[type='search']:focus,
 input[type='date']:focus,
 input[type='time']:focus,
