@@ -73,7 +73,8 @@ export interface WidgetData {
   palette: Palette;
   theme: Theme;
   today: string;
-  lists: { id: string; name: string; folderId: string | null; location: string; isInbox: boolean }[];
+  /** `ro`: shared with me to view only, so nothing can be added to it. */
+  lists: { id: string; name: string; folderId: string | null; location: string; isInbox: boolean; ro?: boolean }[];
   folders: { id: string; name: string; location: string }[];
   /**
    * Task lists by view: inbox, today, week, all, `list:<id>`, `folder:<id>`,
@@ -233,7 +234,7 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     palette: input.palette,
     theme: input.theme,
     today,
-    lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox })),
+    lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
     folders: input.folders.map((f) => ({ id: f.id, name: f.name, location: locationOf(f) })),
     views,
     dated,

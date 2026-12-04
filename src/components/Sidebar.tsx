@@ -24,6 +24,7 @@ import {
 } from './Icons';
 import { Menu } from './Menu';
 import { useAuth, useSyncStatus } from '../cloud';
+import { InvitationsCard, VerifyNotice } from './InvitationsCard';
 
 interface Props {
   folders: Folder[];
@@ -84,10 +85,18 @@ function ListRow({ list, nested, count, onDelete }: { list: List; nested?: boole
         label={`Options for ${list.name}`}
         trigger={<MoreIcon size={16} />}
         className="row-menu"
-        items={[
-          { label: 'Edit list', onSelect: () => openDialog({ kind: 'list', listId: list.id }) },
-          { label: 'Delete list', danger: true, onSelect: () => onDelete(list) },
-        ]}
+        items={
+          locationOf(list) === 'shared'
+            ? [
+                { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'list', id: list.id }) },
+                { label: 'Leave list', danger: true, onSelect: () => onDelete(list) },
+              ]
+            : [
+                { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'list', id: list.id }) },
+                { label: 'Edit list', onSelect: () => openDialog({ kind: 'list', listId: list.id }) },
+                { label: 'Delete list', danger: true, onSelect: () => onDelete(list) },
+              ]
+        }
       />
     </div>
   );
@@ -117,10 +126,22 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
 
   const confirmDeleteList = (l: List) => {
     const n = counts.perList.get(l.id) ?? 0;
+    if (locationOf(l) === 'shared') {
+      openDialog({
+        kind: 'confirm',
+        title: `Leave "${l.name}"?`,
+        message: `It will be removed from this phone. ${l.ownerName ?? 'The owner'}'s list is not changed, and they can invite you again.`,
+        confirmLabel: 'Leave list',
+        danger: true,
+        onConfirm: () => deleteList(l.id),
+      });
+      return;
+    }
+    const others = Object.keys(l.people ?? {}).length;
     openDialog({
       kind: 'confirm',
       title: `Delete "${l.name}"?`,
-      message: `The list and ${n === 1 ? 'the 1 open task' : `all ${n} open tasks`} in it will be deleted. This cannot be undone.`,
+      message: `The list and ${n === 1 ? 'the 1 open task' : `all ${n} open tasks`} in it will be deleted. This cannot be undone.${others ? ` It is shared with ${others === 1 ? '1 person' : `${others} people`}, who will lose it too.` : ''}`,
       confirmLabel: 'Delete list',
       danger: true,
       onConfirm: async () => {
@@ -131,6 +152,20 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
   };
 
   const confirmDeleteFolder = (f: Folder) => {
+    if (locationOf(f) === 'shared') {
+      openDialog({
+        kind: 'confirm',
+        title: `Leave "${f.name}"?`,
+        message: `The folder and its lists will be removed from this phone. ${f.ownerName ?? 'The owner'}'s folder is not changed, and they can invite you again.`,
+        confirmLabel: 'Leave folder',
+        danger: true,
+        onConfirm: async () => {
+          for (const l of lists.filter((x) => x.folderId === f.id)) await deleteList(l.id);
+          await deleteFolder(f.id, false);
+        },
+      });
+      return;
+    }
     const inside = listsByFolder.get(f.id) ?? [];
     openDialog({
       kind: 'confirm',
@@ -159,6 +194,7 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
         </div>
 
         <nav className="sidebar-scroll">
+          <InvitationsCard />
           <div className="nav-group">
             <NavItem v={{ kind: 'inbox' }} icon={<InboxIcon />} label="Inbox" count={counts.inbox} />
             <NavItem v={{ kind: 'today' }} icon={<TodayIcon />} label="Today" count={counts.today} />
@@ -324,11 +360,19 @@ function LocationSection({
                 label={`Options for folder ${f.name}`}
                 trigger={<MoreIcon size={16} />}
                 className="row-menu"
-                items={[
-                  { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
-                  { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
-                  { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
-                ]}
+                items={
+                  location === 'shared'
+                    ? [
+                        { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
+                        { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
+                      ]
+                    : [
+                        { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
+                        { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
+                        { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
+                        { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
+                      ]
+                }
               />
             </div>
             {!f.collapsed && (
@@ -363,9 +407,11 @@ function LocationSection({
                 : auth.status === 'checking'
                   ? 'Checking your sign-in…'
                   : 'Sign in to keep lists in the cloud and use them on all your devices.'
-              : 'Lists other people share with you will show up here. Sharing is coming next.'}
+              : 'Lists other people share with you show up here. Invitations appear at the top of this menu.'}
         </div>
       )}
+
+      {location === 'shared' && <VerifyNotice />}
 
       {location === 'cloud' && !cloudReady && auth.status !== 'checking' && (
         <button type="button" className="btn small nav-signin" onClick={() => openDialog({ kind: 'signin' })}>

@@ -1,22 +1,23 @@
 /**
  * Cloud sync. The phone's own database stays the working copy, so everything
- * works offline; this keeps the items that live in Cloud folders and lists
- * (and the tasks and notes in them) in step with the signed-in account's
- * copies, both ways. See syncPlan.ts for how it decides what to copy.
+ * works offline; this keeps the items that live in Cloud and Shared-with-me
+ * folders and lists (and the tasks and notes in them) in step with the signed-in
+ * account's copies, both ways. See syncPlan.ts for how it decides what to copy.
  *
  * Things worth knowing:
  *  - Nothing is marked "in sync" until the cloud has confirmed the write, so an
  *    app that is closed mid-send simply sends again next time.
  *  - Nothing is deleted here because the cloud lacks it until the cloud has
  *    answered for real (not from a cache).
+ *  - Lists someone else owns are read-only copies here: only their owner changes
+ *    them. Tasks in them can be changed only with the "edit" role.
  *  - Local-only items are never touched.
  */
 import { liveQuery, type Table } from 'dexie';
 import { db } from '../db/db';
-import { locationOf, type Folder, type List, type Task } from '../db/types';
-import type { CloudUser } from './auth';
+import { locationOf, type Folder, type List, type Person, type Task } from '../db/types';
 import { createStore, useStore } from './store';
-import { firestoreRemote, KINDS, MAX_BATCH, type Kind, type RemoteStore } from './remote';
+import { firestoreRemote, KINDS, MAX_BATCH, type Kind, type RemoteStore, type RemoteWatch, type Source } from './remote';
 import { planSync, type Plan, type SyncDoc } from './syncPlan';
 
 export interface SyncStatus {
@@ -37,16 +38,25 @@ export function useSyncStatus(): SyncStatus {
 
 const UID_KEY = 'tt.cloud.uid';
 
+/** Who is signed in, as far as sync is concerned. */
+export interface SyncIdentity {
+  uid: string;
+  email: string | null;
+  name: string | null;
+}
+
 type Scope = { all: SyncDoc[]; cloud: SyncDoc[] };
+
+/** Items in the cloud, mine or shared with me (`location` is 'cloud' or 'shared'). */
+const inCloud = (x: Folder | List) => locationOf(x) !== 'local';
 
 /** What this device has, split into the items that belong in the cloud and the rest. */
 async function readLocal(): Promise<Record<Kind, Scope>> {
   const [folders, lists, tasks] = await Promise.all([db.folders.toArray(), db.lists.toArray(), db.tasks.toArray()]);
-  const isCloud = (x: Folder | List) => locationOf(x) === 'cloud';
-  const cloudLists = lists.filter(isCloud);
+  const cloudLists = lists.filter(inCloud);
   const cloudListIds = new Set(cloudLists.map((l) => l.id));
   return {
-    folders: { all: folders as unknown as SyncDoc[], cloud: folders.filter(isCloud) as unknown as SyncDoc[] },
+    folders: { all: folders as unknown as SyncDoc[], cloud: folders.filter(inCloud) as unknown as SyncDoc[] },
     lists: { all: lists as unknown as SyncDoc[], cloud: cloudLists as unknown as SyncDoc[] },
     tasks: { all: tasks as unknown as SyncDoc[], cloud: tasks.filter((t: Task) => cloudListIds.has(t.listId)) as unknown as SyncDoc[] },
   };
@@ -58,7 +68,7 @@ const byId = (docs: SyncDoc[]) => new Map(docs.map((d) => [d.id, d]));
 function friendlyCloudError(e: unknown): string {
   const code = String((e as { code?: string })?.code ?? '');
   if (code.includes('permission-denied')) {
-    return 'The cloud refused to save. Publish the security rules in Firebase (Firestore Database → Rules); the guide is docs/FIREBASE_SETUP.md, step 7.';
+    return 'The cloud refused to save. Publish the latest security rules in Firebase (Firestore Database → Rules); the guide is docs/FIREBASE_SETUP.md, step 7.';
   }
   if (code.includes('unauthenticated')) return 'Sign in again to keep syncing.';
   if (code.includes('unavailable') || code.includes('deadline')) return 'Cannot reach the cloud right now. It will retry.';
@@ -73,11 +83,15 @@ export interface Engine {
   unsynced(): Promise<number>;
 }
 
-export function startEngine(remote: RemoteStore, uid: string): Engine {
-  const remoteMaps: Record<Kind, Map<string, SyncDoc>> = { folders: new Map(), lists: new Map(), tasks: new Map() };
-  const loaded = new Set<Kind>();
-  const trusted = new Set<Kind>();
-  /** key → the `updatedAt` being sent (-1: a delete), until the cloud confirms. */
+export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
+  const uid = me.uid;
+  /** The newest answer from each source, per kind. */
+  const answers: Record<Kind, Map<Source, Map<string, SyncDoc>>> = { folders: new Map(), lists: new Map(), tasks: new Map() };
+  const trustedSources: Record<Kind, Set<Source>> = { folders: new Set(), lists: new Set(), tasks: new Set() };
+  /** Lists other people own that we follow the tasks of. */
+  let sharedLists: string[] = [];
+  let watch: RemoteWatch | null = null;
+  /** key → what is being sent (`updatedAt`; -1 delete, -2 leave) until the cloud confirms. */
   const inFlight = new Map<string, number>();
   let stopped = false;
   let running = false;
@@ -88,12 +102,24 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
   let lastSyncAt: number | null = null;
   let unlisten: (() => void) | undefined;
 
+  const sourcesOf = (kind: Kind): Source[] => (kind === 'tasks' ? ['own', ...sharedLists.map((id) => `list:${id}` as Source)] : ['own', 'member']);
+  const isLoaded = (kind: Kind) => sourcesOf(kind).every((s) => answers[kind].has(s));
+  const isTrusted = (kind: Kind) => sourcesOf(kind).every((s) => trustedSources[kind].has(s));
+  const allLoaded = () => KINDS.every(isLoaded);
+
+  /** Everything the sources currently say, one copy per id. */
+  function merged(kind: Kind): Map<string, SyncDoc> {
+    const out = new Map<string, SyncDoc>();
+    for (const s of sourcesOf(kind)) for (const [id, d] of answers[kind].get(s) ?? []) out.set(id, d);
+    return out;
+  }
+
   const publish = () => {
     if (stopped) return;
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
     let phase: SyncStatus['phase'];
     if (lastError) phase = 'error';
-    else if (loaded.size < KINDS.length) phase = online ? 'starting' : 'offline';
+    else if (!allLoaded()) phase = online ? 'starting' : 'offline';
     else if (!online) phase = 'offline';
     else if (inFlight.size > 0) phase = 'syncing';
     else phase = 'synced';
@@ -106,6 +132,8 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     timer = setTimeout(() => void run(), delay);
   };
 
+  const ownerOf = (d: SyncDoc | undefined) => (d?.ownerId as string | undefined) ?? uid;
+
   async function plans(): Promise<{ plans: Record<Kind, Plan>; local: Record<Kind, Scope> }> {
     const [local, shadowRows] = await Promise.all([readLocal(), db.syncShadow.toArray()]);
     const shadow: Record<Kind, Map<string, number>> = { folders: new Map(), lists: new Map(), tasks: new Map() };
@@ -114,21 +142,82 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
       const kind = row.key.slice(0, i) as Kind;
       if (shadow[kind]) shadow[kind].set(row.key.slice(i + 1), row.at);
     }
+    const listsHere = new Map((local.lists.all as unknown as List[]).map((l) => [l.id, l]));
     const out = {} as Record<Kind, Plan>;
     for (const kind of KINDS) {
       const cloudIds = new Set(local[kind].cloud.map((d) => d.id));
       out[kind] = planSync({
         local: byId(local[kind].cloud),
         outOfScope: new Set(local[kind].all.filter((d) => !cloudIds.has(d.id)).map((d) => d.id)),
-        remote: remoteMaps[kind],
+        remote: merged(kind),
         shadow: shadow[kind],
-        remoteTrusted: trusted.has(kind),
+        remoteTrusted: isTrusted(kind),
+        ...(kind === 'tasks'
+          ? {
+              // A task follows its list: changeable unless the list is view-only here. If the list is gone from
+              // this device (left, or deleted), its tasks are only ours to delete when the list was ours.
+              canWrite: (l: SyncDoc | undefined, r: SyncDoc | undefined) => {
+                const doc = (r ?? l)!;
+                const list = listsHere.get(String(doc.listId));
+                if (list) return list.access !== 'view';
+                return r !== undefined && r.ownerId === uid;
+              },
+            }
+          : {
+              // Folders and lists are changed by their owner only.
+              canWrite: (l: SyncDoc | undefined, r: SyncDoc | undefined) => ownerOf(r ?? l) === uid,
+              stale: (r: SyncDoc) => !Array.isArray(r.memberIds),
+              leaveWhenRemoved: true,
+            }),
       });
     }
     // A task only comes down together with its list.
     const knownLists = new Set([...local.lists.cloud.map((d) => d.id), ...out.lists.pull.map((d) => d.id)]);
     out.tasks.pull = out.tasks.pull.filter((t) => knownLists.has(String(t.listId)));
     return { plans: out, local };
+  }
+
+  /** A cloud document as it is kept here. */
+  function fromRemote(kind: Kind, d: SyncDoc, existing: SyncDoc | undefined): SyncDoc {
+    const { memberIds: _members, schema: _schema, ...item } = d;
+    void _members;
+    void _schema;
+    if (kind === 'tasks') {
+      const { ownerId: _owner, ...task } = item;
+      void _owner;
+      return task as SyncDoc;
+    }
+    const mine = item.ownerId === uid;
+    const out: SyncDoc = { ...item, location: mine ? 'cloud' : 'shared' };
+    if (mine) {
+      delete out.access;
+    } else {
+      out.access = (item.people as Record<string, Person> | undefined)?.[uid]?.role ?? 'view';
+      // Where it sits in the list of lists, and whether a folder is open, are each person's own choice.
+      if (existing) {
+        out.sortOrder = existing.sortOrder;
+        if ('collapsed' in existing) out.collapsed = existing.collapsed;
+      }
+    }
+    return out;
+  }
+
+  /** A local document as the cloud keeps it. */
+  function toRemote(kind: Kind, d: SyncDoc, listsHere: Map<string, List>): SyncDoc {
+    if (kind === 'tasks') return { ...d, ownerId: listsHere.get(String(d.listId))?.ownerId ?? uid };
+    const { location: _location, access: _access, ...item } = d;
+    void _location;
+    void _access;
+    const people = (d.people as Record<string, Person> | undefined) ?? {};
+    return {
+      ...item,
+      ownerId: uid,
+      ownerName: me.name ?? me.email,
+      ownerEmail: me.email,
+      people,
+      memberIds: [uid, ...Object.keys(people)],
+      schema: 2,
+    };
   }
 
   async function applyLocal(p: Record<Kind, Plan>, local: Record<Kind, Scope>) {
@@ -142,24 +231,23 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
         // The plan was made a moment ago. If an item was edited here since, leave it for the next round
         // instead of overwriting (or deleting) the newer edit.
         const planned = byId(local[kind].cloud);
-        const unchanged = async (ids: string[]) => {
-          const now = await tables[kind].bulkGet(ids);
-          return new Set(ids.filter((id, i) => (now[i] as SyncDoc | undefined)?.updatedAt === planned.get(id)?.updatedAt));
+        const rows = async (ids: string[]) => {
+          const got = await tables[kind].bulkGet(ids);
+          return new Map(ids.map((id, i) => [id, got[i] as SyncDoc | undefined]));
         };
+        const unchanged = (ids: string[], now: Map<string, SyncDoc | undefined>) =>
+          new Set(ids.filter((id) => now.get(id)?.updatedAt === planned.get(id)?.updatedAt));
+
         if (plan.pull.length) {
-          const ok = await unchanged(plan.pull.map((d) => d.id));
+          const now = await rows(plan.pull.map((d) => d.id));
+          const ok = unchanged(plan.pull.map((d) => d.id), now);
           const pulled = plan.pull.filter((d) => ok.has(d.id));
-          // `ownerId` is the cloud's bookkeeping, not part of the item; lists and folders here are cloud ones.
-          const rows = pulled.map((d) => {
-            const { ownerId: _owner, ...item } = d;
-            void _owner;
-            return kind === 'tasks' ? item : { ...item, location: 'cloud' };
-          });
-          await tables[kind].bulkPut(rows as SyncDoc[]);
+          await tables[kind].bulkPut(pulled.map((d) => fromRemote(kind, d, now.get(d.id))));
           await db.syncShadow.bulkPut(pulled.map((d) => ({ key: keyOf(kind, d.id), at: d.updatedAt })));
         }
         if (plan.localDelete.length) {
-          const ok = await unchanged(plan.localDelete);
+          const now = await rows(plan.localDelete);
+          const ok = unchanged(plan.localDelete, now);
           const edited = new Set(plan.localDelete.filter((id) => !ok.has(id)));
           plan.localDelete = plan.localDelete.filter((id) => ok.has(id));
           plan.forget = plan.forget.filter((id) => !edited.has(id)); // keep its shadow: it is handled next round
@@ -172,49 +260,62 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     });
   }
 
-  function send(p: Record<Kind, Plan>) {
+  function send(p: Record<Kind, Plan>, listsHere: Map<string, List>) {
     if (Date.now() < blockedUntil) return;
     for (const kind of KINDS) {
       const set = p[kind].push.filter((d) => inFlight.get(keyOf(kind, d.id)) !== d.updatedAt);
       const del = p[kind].remoteDelete.filter((id) => inFlight.get(keyOf(kind, id)) !== -1);
-      for (let i = 0; i < Math.max(set.length, del.length); i += MAX_BATCH) {
+      const leave = p[kind].leave.filter((id) => inFlight.get(keyOf(kind, id)) !== -2);
+      for (let i = 0; i < Math.max(set.length, del.length, leave.length); i += MAX_BATCH) {
         const chunkSet = set.slice(i, i + MAX_BATCH);
         const chunkDel = del.slice(i, i + MAX_BATCH);
-        if (!chunkSet.length && !chunkDel.length) continue;
+        const chunkLeave = leave.slice(i, i + MAX_BATCH);
+        if (!chunkSet.length && !chunkDel.length && !chunkLeave.length) continue;
         for (const d of chunkSet) inFlight.set(keyOf(kind, d.id), d.updatedAt);
         for (const id of chunkDel) inFlight.set(keyOf(kind, id), -1);
-        remote.commit(uid, kind, chunkSet, chunkDel).then(
-          async () => {
-            if (stopped) return;
-            // Confirmed: this is now the agreed state, unless it changed while it was on its way.
-            await db.syncShadow.bulkPut(chunkSet.map((d) => ({ key: keyOf(kind, d.id), at: d.updatedAt })));
-            await db.syncShadow.bulkDelete(chunkDel.map((id) => keyOf(kind, id)));
-            for (const d of chunkSet) inFlight.delete(keyOf(kind, d.id));
-            for (const id of chunkDel) inFlight.delete(keyOf(kind, id));
-            lastError = null;
-            lastSyncAt = Date.now();
-            publish();
-          },
-          (e) => {
-            for (const d of chunkSet) inFlight.delete(keyOf(kind, d.id));
-            for (const id of chunkDel) inFlight.delete(keyOf(kind, id));
-            lastError = friendlyCloudError(e);
-            blockedUntil = Date.now() + 30_000; // do not hammer a refusal; try again shortly
-            schedule(31_000);
-            publish();
-          },
-        );
+        for (const id of chunkLeave) inFlight.set(keyOf(kind, id), -2);
+        const done = () => {
+          for (const d of chunkSet) inFlight.delete(keyOf(kind, d.id));
+          for (const id of [...chunkDel, ...chunkLeave]) inFlight.delete(keyOf(kind, id));
+        };
+        remote
+          .commit(
+            uid,
+            kind,
+            chunkSet.map((d) => toRemote(kind, d, listsHere)),
+            chunkDel,
+            chunkLeave,
+          )
+          .then(
+            async () => {
+              if (stopped) return;
+              // Confirmed: this is now the agreed state, unless it changed while it was on its way.
+              await db.syncShadow.bulkPut(chunkSet.map((d) => ({ key: keyOf(kind, d.id), at: d.updatedAt })));
+              await db.syncShadow.bulkDelete([...chunkDel, ...chunkLeave].map((id) => keyOf(kind, id)));
+              done();
+              lastError = null;
+              lastSyncAt = Date.now();
+              publish();
+            },
+            (e) => {
+              done();
+              lastError = friendlyCloudError(e);
+              blockedUntil = Date.now() + 30_000; // do not hammer a refusal; try again shortly
+              schedule(31_000);
+              publish();
+            },
+          );
       }
     }
     publish();
   }
 
   async function reconcile() {
-    if (loaded.size < KINDS.length) return;
+    if (!allLoaded()) return;
     const { plans: p, local } = await plans();
     if (stopped) return;
     await applyLocal(p, local);
-    send(p);
+    send(p, new Map((local.lists.all as unknown as List[]).map((l) => [l.id, l])));
   }
 
   async function run() {
@@ -238,29 +339,47 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     }
   }
 
+  /** The lists other people own, from what the cloud says: their tasks need their own queries. */
+  function updateSharedLists() {
+    const next = [...merged('lists').values()].filter((l) => l.ownerId !== uid).map((l) => l.id);
+    const same = next.length === sharedLists.length && next.every((id) => sharedLists.includes(id));
+    if (same) return;
+    sharedLists = next.sort();
+    // Forget what dropped lists said, and wait for what new ones will say.
+    const live = new Set(sourcesOf('tasks'));
+    for (const s of [...answers.tasks.keys()]) if (!live.has(s)) answers.tasks.delete(s);
+    for (const s of [...trustedSources.tasks]) if (!live.has(s)) trustedSources.tasks.delete(s);
+    watch?.watchSharedLists(sharedLists);
+  }
+
   // Follow the cloud...
   void remote
-    .listen(
-      uid,
-      (kind, docs, isTrusted) => {
-        remoteMaps[kind] = byId(docs);
-        loaded.add(kind);
+    .listen(uid, {
+      onData(kind, source, docs, isTrusted) {
+        if (stopped) return;
+        answers[kind].set(source, byId(docs));
         if (isTrusted) {
-          trusted.add(kind);
-          lastError = lastError && lastError.startsWith('Cannot reach') ? null : lastError;
+          trustedSources[kind].add(source);
+          if (lastError?.startsWith('Cannot reach')) lastError = null;
         }
+        if (kind === 'lists') updateSharedLists();
         publish();
         schedule(100);
       },
-      (e) => {
+      onError(e) {
         lastError = friendlyCloudError(e);
         publish();
         schedule(30_000);
       },
-    )
-    .then((stop) => {
-      if (stopped) stop();
-      else unlisten = stop;
+    })
+    .then((w) => {
+      if (stopped) {
+        w.stop();
+        return;
+      }
+      watch = w;
+      unlisten = () => w.stop();
+      w.watchSharedLists(sharedLists);
     })
     .catch((e) => {
       lastError = friendlyCloudError(e);
@@ -268,7 +387,7 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     });
 
   // ...and this device's own changes.
-  const watch = liveQuery(() => Promise.all([db.folders.toArray(), db.lists.toArray(), db.tasks.toArray()])).subscribe({
+  const watching = liveQuery(() => Promise.all([db.folders.toArray(), db.lists.toArray(), db.tasks.toArray()])).subscribe({
     next: () => schedule(500),
     error: () => undefined,
   });
@@ -287,7 +406,7 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     stop() {
       stopped = true;
       clearTimeout(timer);
-      watch.unsubscribe();
+      watching.unsubscribe();
       unlisten?.();
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', onNet);
@@ -296,9 +415,9 @@ export function startEngine(remote: RemoteStore, uid: string): Engine {
     },
 
     async unsynced() {
-      if (loaded.size < KINDS.length) return countUnshadowed();
+      if (!allLoaded()) return countUnshadowed();
       const { plans: p } = await plans();
-      return KINDS.reduce((n, k) => n + p[k].push.length + p[k].remoteDelete.length, 0);
+      return KINDS.reduce((n, k) => n + p[k].push.length + p[k].remoteDelete.length + p[k].leave.length, 0);
     },
 
     async flush(ms) {
@@ -323,6 +442,8 @@ async function countUnshadowed(): Promise<number> {
   for (const kind of KINDS) {
     for (const d of local[kind].cloud) {
       seen.add(keyOf(kind, d.id));
+      // Someone else's lists and folders are never ours to send.
+      if (kind !== 'tasks' && locationOf(d as unknown as List) === 'shared') continue;
       if (shadow.get(keyOf(kind, d.id)) !== d.updatedAt) n++;
     }
   }
@@ -337,20 +458,20 @@ async function countUnshadowed(): Promise<number> {
 let engine: Engine | null = null;
 let generation = 0;
 
-/** Remove this phone's copies of cloud items (they stay in the account). */
+/** Remove this phone's copies of cloud items, mine and shared with me (they stay in the cloud). */
 export async function purgeCloudData(): Promise<void> {
   await db.transaction('rw', [db.folders, db.lists, db.tasks, db.syncShadow], async () => {
-    const cloudLists = (await db.lists.toArray()).filter((l) => locationOf(l) === 'cloud').map((l) => l.id);
+    const cloudLists = (await db.lists.toArray()).filter(inCloud).map((l) => l.id);
     if (cloudLists.length) await db.tasks.where('listId').anyOf(cloudLists).delete();
     await db.lists.bulkDelete(cloudLists);
-    const cloudFolders = (await db.folders.toArray()).filter((f) => locationOf(f) === 'cloud').map((f) => f.id);
+    const cloudFolders = (await db.folders.toArray()).filter(inCloud).map((f) => f.id);
     await db.folders.bulkDelete(cloudFolders);
     await db.syncShadow.clear();
   });
 }
 
 /** Called when the signed-in user appears: start syncing their account. */
-export async function startSync(user: CloudUser, remote: RemoteStore = firestoreRemote): Promise<void> {
+export async function startSync(user: SyncIdentity, remote: RemoteStore = firestoreRemote): Promise<void> {
   const mine = ++generation;
   engine?.stop();
   engine = null;
@@ -368,7 +489,7 @@ export async function startSync(user: CloudUser, remote: RemoteStore = firestore
     /* ignore */
   }
   if (mine !== generation) return;
-  engine = startEngine(remote, user.uid);
+  engine = startEngine(remote, user);
 }
 
 export function stopSync(): void {

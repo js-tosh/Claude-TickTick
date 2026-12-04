@@ -5,6 +5,7 @@ import { FolderDialog } from './FolderDialog';
 import { ListDialog } from './ListDialog';
 import { MoveListsDialog, MoveTasksDialog } from './MoveDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { ShareDialog } from './ShareDialog';
 import { SignInDialog } from './SignInDialog';
 import { SnoozeDialog } from './SnoozeDialog';
 import { TagDialog } from './TagDialog';
@@ -41,6 +42,8 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
           stats={{ folders: folders.length, lists: lists.length, tasks: taskCount, habits: habitCount, sessions: sessionCount }}
         />
       );
+    case 'share':
+      return <ShareDialog target={dialog.target} id={dialog.id} lists={lists} folders={folders} />;
     case 'signin':
       return <SignInDialog />;
     case 'confirm':

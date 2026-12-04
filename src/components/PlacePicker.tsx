@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LOCATIONS, locationOf, type Folder, type List, type Location } from '../db/types';
+import { canEditList, LOCATIONS, locationOf, type Folder, type List, type Location } from '../db/types';
 import { useAuth } from '../cloud';
 
 interface Props {
@@ -20,8 +20,10 @@ export function PlacePicker({ lists, folders, value, onChange }: Props) {
   const [location, setLocation] = useState<Location>(current ? locationOf(current) : 'local');
   const [folderId, setFolderId] = useState<string>(current?.folderId ?? '');
 
-  const placeFolders = folders.filter((f) => locationOf(f) === location);
-  const placeLists = lists.filter((l) => locationOf(l) === location && (l.folderId ?? '') === folderId);
+  // Lists shared with view-only rights cannot be added to or moved into.
+  const hasEditableShared = lists.some((l) => locationOf(l) === 'shared' && canEditList(l));
+  const placeFolders = folders.filter((f) => locationOf(f) === location && (location !== 'shared' || lists.some((l) => l.folderId === f.id && canEditList(l))));
+  const placeLists = lists.filter((l) => locationOf(l) === location && (l.folderId ?? '') === folderId && (l.id === value || canEditList(l)));
   const inChoice = placeLists.some((l) => l.id === value);
 
   return (
@@ -36,10 +38,10 @@ export function PlacePicker({ lists, folders, value, onChange }: Props) {
           }}
         >
           {LOCATIONS.map((l) => (
-            <option key={l.id} value={l.id} disabled={l.id === 'shared' || (l.id === 'cloud' && !signedIn)}>
+            <option key={l.id} value={l.id} disabled={(l.id === 'shared' && !hasEditableShared) || (l.id === 'cloud' && !signedIn)}>
               {l.label}
               {l.id === 'cloud' && !signedIn ? ' (sign in first)' : ''}
-              {l.id === 'shared' ? ' (coming next)' : ''}
+              {l.id === 'shared' && !hasEditableShared ? ' (nothing to edit yet)' : ''}
             </option>
           ))}
         </select>

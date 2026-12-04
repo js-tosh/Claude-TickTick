@@ -15,6 +15,28 @@ export type TaskStatus = 'open' | 'done';
  */
 export type Location = 'local' | 'cloud' | 'shared';
 
+/** What someone a list is shared with may do: only look, or also add and change tasks and notes. */
+export type Role = 'view' | 'edit';
+
+/** Someone a list or folder is shared with. */
+export interface Person {
+  email: string;
+  name?: string | null;
+  role: Role;
+}
+
+/** Cloud and shared items: who owns them, who they are shared with, and what I may do. */
+export interface SharingInfo {
+  /** The account that owns it (missing for Local items). */
+  ownerId?: string;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  /** The people it is shared with, by account id (the owner is not listed). */
+  people?: Record<string, Person>;
+  /** Shared with me: what I may do. Missing = everything (it is mine). */
+  access?: Role;
+}
+
 export const LOCATIONS: { id: Location; label: string; hint: string }[] = [
   { id: 'local', label: 'Local', hint: 'On this phone only' },
   { id: 'cloud', label: 'Cloud', hint: 'Synced to your account, can be shared' },
@@ -23,6 +45,11 @@ export const LOCATIONS: { id: Location; label: string; hint: string }[] = [
 
 export function locationOf(x: { location?: Location }): Location {
   return x.location ?? 'local';
+}
+
+/** Can tasks in this list be added to and changed? (Not in a list someone shared with view-only rights.) */
+export function canEditList(list: { access?: Role } | undefined): boolean {
+  return list?.access !== 'view';
 }
 
 /**
@@ -42,7 +69,7 @@ export function isNote(t: { kind?: ItemKind }): boolean {
 
 export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
 
-export interface Folder {
+export interface Folder extends SharingInfo {
   id: string;
   name: string;
   location?: Location;
@@ -52,7 +79,7 @@ export interface Folder {
   updatedAt: number;
 }
 
-export interface List {
+export interface List extends SharingInfo {
   id: string;
   name: string;
   /** null = top level (not inside a folder) */

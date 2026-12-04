@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
-import { ALL_DAY_REMINDER_TIME, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
+import { ALL_DAY_REMINDER_TIME, canEditList, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
 import { notificationPermission } from '../lib/notifications';
 import { isNative } from '../lib/platform';
 import { createTask, deleteTask, updateTask } from '../db/repo';
@@ -41,6 +41,8 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
   }
 
   const note = isNote(task);
+  const list = lists.find((l) => l.id === task.listId);
+  const readOnly = !canEditList(list);
 
   const confirmDelete = () =>
     openDialog({
@@ -69,9 +71,11 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           <span className="crumb-static">{lists.find((l) => l.id === task.listId)?.name ?? ''}</span>
         )}
         <div className="detail-actions">
-          <button type="button" className="icon-btn danger" onClick={confirmDelete} aria-label="Delete task">
-            <TrashIcon />
-          </button>
+          {!readOnly && (
+            <button type="button" className="icon-btn danger" onClick={confirmDelete} aria-label="Delete task">
+              <TrashIcon />
+            </button>
+          )}
           <button type="button" className="icon-btn detail-close" onClick={() => selectTask(null)} aria-label="Close details">
             <CloseIcon />
           </button>
@@ -79,6 +83,12 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
       </header>
 
       <div className="detail-scroll">
+        {readOnly && (
+          <p className="readonly-note" role="note">
+            {list?.ownerName ?? 'Someone'} shared this list with you to view only, so it cannot be changed.
+          </p>
+        )}
+        <fieldset className="detail-fieldset" disabled={readOnly}>
         <div className={`detail-title-row p${task.priority}${task.status === 'done' ? ' done' : ''}`}>
           {note ? (
             <span className="note-badge large" aria-label="Note">
@@ -191,6 +201,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           Created {new Date(task.createdAt).toLocaleString()}
           {task.completedAt && <> · Completed {new Date(task.completedAt).toLocaleString()}</>}
         </div>
+        </fieldset>
       </div>
     </aside>
   );

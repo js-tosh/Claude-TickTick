@@ -1,0 +1,47 @@
+# Publishes the web version to Firebase Hosting: https://just-task-it-87482.web.app
+#
+# ONE-TIME SETUP (docs/HOSTING.md): turn on Hosting in the Firebase console, then add a repository
+# secret named FIREBASE_SERVICE_ACCOUNT holding a service-account key. Until the secret exists this
+# workflow builds the site and then skips the upload, so it never fails for lack of it.
+name: Deploy web version
+
+on:
+  push:
+    branches: [main, claude/ticktick-todo-app-8sbqs4]
+    paths-ignore:
+      - '**.md'
+      - 'android/**'
+  workflow_dispatch:
+
+concurrency:
+  group: hosting-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Upload to Firebase Hosting
+        if: env.FIREBASE_SA != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: just-task-it-87482
+          channelId: live
+      - name: No upload (secret missing)
+        if: env.FIREBASE_SA == ''
+        run: echo "FIREBASE_SERVICE_ACCOUNT is not set, so nothing was uploaded. See docs/HOSTING.md."

@@ -76,6 +76,21 @@ is saved to the cloud (Settings shows "The cloud refused to save").
 The rules say: you can read and change only the items whose owner is your own
 account. Nobody else can see them, including other signed-in people.
 
+Publish them again whenever `firestore.rules` changes. It changed when sharing was
+added, so if you published the first version, paste and publish this one too.
+
+## 8. Emails (verification and invitations)
+
+- People who sign up with an email and password get a confirmation email from
+  Firebase. Invitations are only handed to a confirmed address, so nobody can claim
+  a list by signing up with someone else's email. Google accounts are confirmed already.
+- Those emails can land in spam the first time. To make them friendlier:
+  **Authentication → Templates → Email address verification → edit** (sender name and text).
+- Invitations are not sent by a server. The app opens your own email app with the
+  message already written and addressed, and you press send. That costs nothing and
+  needs no extra setup. (Sending them automatically would need a server, which is
+  a paid Firebase plan.)
+
 ## If something goes wrong
 
 | What you see | Fix |
@@ -83,4 +98,6 @@ account. Nobody else can see them, including other signed-in people.
 | Google sign-in says it is "not set up for this build" (developer error) | Both fingerprints must be listed under Project settings → your Android app, and `google-services.json` must be downloaded **after** adding them (step 4). Send the new file. |
 | "The cloud refused to save" in Settings | Publish the rules (step 7). |
 | Web: "this web address is not allowed to sign in" | Authentication → Settings → Authorized domains → add the address the web app is served from. |
+| "The cloud refused to save" only after sharing was added | The rules are the old ones: paste and publish the current `firestore.rules` (step 7). |
+| An invitation does not appear for the person invited | They must sign in with the exact address it was sent to, and confirm that address (a link Firebase emailed them; Settings → Cloud account has "Send the email again"). |
 | Email sign-in says the method is not turned on | Authentication → Sign-in method → enable Email/Password (step 2). |

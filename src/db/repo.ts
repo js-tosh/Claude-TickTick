@@ -1,11 +1,34 @@
+import Dexie from 'dexie';
 import { db } from './db';
-import { DEFAULT_PRIORITY, type Folder, type ItemKind, type List, type Location, type Priority, type Repeat, type Task } from './types';
+import { canEditList, DEFAULT_PRIORITY, type Folder, type ItemKind, type List, type Location, type Person, type Priority, type Repeat, type Task } from './types';
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/dates';
 import { clearDeliveredTaskReminders } from '../lib/notifications';
 import type { QueuedNewTask } from '../lib/focusAlarmPlugin';
 
 const now = () => Date.now();
+
+/** Tried to change something in a list that was shared with view-only rights. */
+export class ReadOnlyError extends Error {
+  constructor() {
+    super('This list was shared with you to view only, so it cannot be changed.');
+    this.name = 'ReadOnlyError';
+  }
+}
+
+/** Throws ReadOnlyError if `listId` is a list that may not be changed. (Reads outside any open transaction.) */
+async function assertEditable(listId: string | null | undefined): Promise<void> {
+  if (!listId) return;
+  const list = await Dexie.ignoreTransaction(() => db.lists.get(listId));
+  if (!canEditList(list)) throw new ReadOnlyError();
+}
+
+async function isEditableTask(taskId: string): Promise<boolean> {
+  const task = await Dexie.ignoreTransaction(() => db.tasks.get(taskId));
+  if (!task) return true;
+  const list = await Dexie.ignoreTransaction(() => db.lists.get(task.listId));
+  return canEditList(list);
+}
 
 // ---------------------------------------------------------------------------
 // First run
@@ -52,7 +75,7 @@ export async function createFolder(name: string, location: Location = 'local'): 
   return folder;
 }
 
-export async function updateFolder(id: string, patch: Partial<Pick<Folder, 'name' | 'collapsed' | 'sortOrder'>>) {
+export async function updateFolder(id: string, patch: Partial<Pick<Folder, 'name' | 'collapsed' | 'sortOrder' | 'people'>>) {
   await db.folders.update(id, { ...patch, updatedAt: now() });
 }
 
@@ -102,6 +125,7 @@ export async function createList(
     id: newId(),
     name: name.trim() || 'Untitled list',
     folderId,
+    ...(folder?.people && Object.keys(folder.people).length ? { people: { ...folder.people } } : {}),
     location: folder?.location ?? location,
     color,
     sortOrder: (last?.sortOrder ?? 0) + 1,
@@ -113,8 +137,42 @@ export async function createList(
   return list;
 }
 
-export async function updateList(id: string, patch: Partial<Pick<List, 'name' | 'folderId' | 'color' | 'sortOrder' | 'location'>>) {
-  await db.lists.update(id, { ...patch, updatedAt: now() });
+export async function updateList(id: string, patch: Partial<Pick<List, 'name' | 'folderId' | 'color' | 'sortOrder' | 'location' | 'people'>>) {
+  const next: typeof patch = { ...patch };
+  // A list put into a shared folder is shared with the folder's people too.
+  if (patch.folderId) {
+    const folder = await db.folders.get(patch.folderId);
+    const list = await db.lists.get(id);
+    if (folder?.people && Object.keys(folder.people).length) next.people = { ...(list?.people ?? {}), ...folder.people, ...(patch.people ?? {}) };
+  }
+  await db.lists.update(id, { ...next, updatedAt: now() });
+}
+
+/**
+ * Change who a list or folder is shared with: give `uid` a role (`person`), or take them away (null).
+ * A folder's people apply to every list in it. (New people arrive by accepting an invitation, which
+ * the cloud tells us about; this is for changing a role or removing someone.)
+ */
+export async function setPerson(target: { kind: 'list' | 'folder'; id: string }, uid: string, person: Person | null): Promise<void> {
+  const apply = (people: Record<string, Person> | undefined) => {
+    const next = { ...(people ?? {}) };
+    if (person) next[uid] = person;
+    else delete next[uid];
+    return next;
+  };
+  await db.transaction('rw', db.folders, db.lists, async () => {
+    if (target.kind === 'folder') {
+      const folder = await db.folders.get(target.id);
+      if (!folder) return;
+      await db.folders.update(folder.id, { people: apply(folder.people), updatedAt: now() });
+      for (const l of await db.lists.where('folderId').equals(folder.id).toArray()) {
+        await db.lists.update(l.id, { people: apply(l.people), updatedAt: now() });
+      }
+    } else {
+      const list = await db.lists.get(target.id);
+      if (list) await db.lists.update(list.id, { people: apply(list.people), updatedAt: now() });
+    }
+  });
 }
 
 /**
@@ -145,7 +203,8 @@ export async function moveLists(ids: string[], folderId: string | null): Promise
     for (const id of ids) {
       const list = await db.lists.get(id);
       if (!list || list.isInbox) continue;
-      await db.lists.update(id, { folderId, location: folder?.location ?? list.location ?? 'local', updatedAt: now() });
+      const people = folder?.people && Object.keys(folder.people).length ? { people: { ...(list.people ?? {}), ...folder.people } } : {};
+      await db.lists.update(id, { folderId, location: folder?.location ?? list.location ?? 'local', ...people, updatedAt: now() });
     }
   });
 }
@@ -193,6 +252,12 @@ export interface NewTaskInput {
 }
 
 export async function createTask(input: NewTaskInput): Promise<Task> {
+  await assertEditable(input.listId);
+  return createTaskUnchecked(input);
+}
+
+/** createTask without the view-only check: for use inside a transaction, where that check cannot run. */
+async function createTaskUnchecked(input: NewTaskInput): Promise<Task> {
   // Top-level tasks go to the top of the list (TickTick behaviour): smallest
   // sortOrder. Subtasks are appended below their siblings.
   let sortOrder: number;
@@ -258,6 +323,13 @@ export type TaskPatch = Partial<
 >;
 
 export async function updateTask(id: string, patch: TaskPatch) {
+  if (!(await isEditableTask(id))) throw new ReadOnlyError();
+  if (patch.listId) await assertEditable(patch.listId);
+  await updateTaskUnchecked(id, patch);
+}
+
+/** updateTask without the view-only check: for use inside a transaction, where that check cannot run. */
+async function updateTaskUnchecked(id: string, patch: TaskPatch) {
   const clean: TaskPatch & { updatedAt: number } = { ...patch, updatedAt: now() };
   if (clean.tags) clean.tags = normalizeTags(clean.tags);
   if (clean.dueDate === null) clean.dueTime = null;
@@ -280,6 +352,7 @@ export async function updateTask(id: string, patch: TaskPatch) {
  * occurrence as a fresh open task (subtasks are copied, reset to open).
  */
 export async function setTaskDone(id: string, done: boolean): Promise<void> {
+  if (!(await isEditableTask(id))) throw new ReadOnlyError();
   await db.transaction('rw', db.tasks, async () => {
     const task = await db.tasks.get(id);
     if (!task || task.kind === 'note') return;
@@ -299,7 +372,7 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
     if (task.repeat !== 'none' && task.dueDate && task.parentId === null) {
       const nextDue = nextOccurrence(task.dueDate, task.repeat);
       if (nextDue) {
-        const next = await createTask({
+        const next = await createTaskUnchecked({
           listId: task.listId,
           title: task.title,
           notes: task.notes,
@@ -313,7 +386,7 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
         });
         const subs = await db.tasks.where('parentId').equals(id).toArray();
         for (const s of subs) {
-          await createTask({ listId: next.listId, parentId: next.id, title: s.title, priority: s.priority });
+          await createTaskUnchecked({ listId: next.listId, parentId: next.id, title: s.title, priority: s.priority });
         }
         // Stop the completed copy from spawning again if it gets un-done later.
         await db.tasks.update(id, { repeat: 'none', updatedAt: now() });
@@ -327,13 +400,18 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
  * list; one whose parent is moved too just travels with it.
  */
 export async function moveTasks(ids: string[], listId: string): Promise<void> {
+  await assertEditable(listId);
+  // Tasks in view-only lists stay where they are.
+  const movable: string[] = [];
+  for (const id of ids) if (await isEditableTask(id)) movable.push(id);
+  ids = movable;
   const chosen = new Set(ids);
   await db.transaction('rw', db.tasks, async () => {
     for (const id of ids) {
       const task = await db.tasks.get(id);
       if (!task) continue;
       if (task.parentId && chosen.has(task.parentId)) continue;
-      await updateTask(id, task.parentId ? { listId, parentId: null } : { listId });
+      await updateTaskUnchecked(id, task.parentId ? { listId, parentId: null } : { listId });
     }
   });
 }
@@ -348,10 +426,16 @@ export async function snoozeTask(id: string, minutes: number): Promise<number> {
 
 /** Delete several tasks (and their subtasks). */
 export async function deleteTasks(ids: string[]): Promise<void> {
-  for (const id of ids) await deleteTask(id);
+  let skipped = false;
+  for (const id of ids) {
+    if (await isEditableTask(id)) await deleteTask(id);
+    else skipped = true;
+  }
+  if (skipped) throw new ReadOnlyError();
 }
 
 export async function deleteTask(id: string) {
+  if (!(await isEditableTask(id))) throw new ReadOnlyError();
   void clearDeliveredTaskReminders(id);
   await db.transaction('rw', db.tasks, async () => {
     await db.tasks.where('parentId').equals(id).delete();
@@ -360,6 +444,7 @@ export async function deleteTask(id: string) {
 }
 
 export async function deleteCompletedInList(listId: string) {
+  await assertEditable(listId);
   await db.tasks.where('[listId+status]').equals([listId, 'done']).delete();
 }
 
@@ -388,6 +473,7 @@ export async function renameTagEverywhere(from: string, to: string) {
 
 /** Reorder a task relative to another task (drag & drop / move up-down). */
 export async function moveTaskBefore(taskId: string, beforeTaskId: string | null, siblings: Task[]) {
+  if (!(await isEditableTask(taskId))) throw new ReadOnlyError();
   // Recompute sortOrder for the affected siblings using a simple renumbering.
   const ordered = siblings.filter((t) => t.id !== taskId);
   const moving = siblings.find((t) => t.id === taskId);

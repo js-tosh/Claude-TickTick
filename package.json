@@ -13,7 +13,8 @@
     "cap:add:android": "cap add android",
     "cap:sync": "npm run build && cap sync",
     "cap:open:android": "cap open android",
-    "cap:run:android": "npm run build && cap sync && cap run android"
+    "cap:run:android": "npm run build && cap sync && cap run android",
+    "test:rules": "node --test rules-test/sharing.check.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",

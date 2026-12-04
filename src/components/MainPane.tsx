@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Folder, List, Task } from '../db/types';
+import { canEditList, locationOf, type Folder, type List, type Task } from '../db/types';
 import { useViewData } from '../hooks/useData';
 import { deleteCompletedInList } from '../db/repo';
 import { todayKey } from '../lib/dates';
@@ -68,7 +68,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
       : view.kind === 'tag'
         ? { tags: [view.tag] }
         : undefined;
-  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'search';
+  const viewOnly = !!currentList && !canEditList(currentList);
+  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'search' && !viewOnly;
 
   const emptyMessage = (() => {
     switch (view.kind) {
@@ -99,13 +100,19 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
   ];
   if (currentList) {
     menuItems.push('separator');
-    if (!currentList.isInbox) {
+    if (!currentList.isInbox && locationOf(currentList) !== 'shared') {
       menuItems.push({ label: 'Edit list', onSelect: () => openDialog({ kind: 'list', listId: currentList.id }) });
+    }
+    if (!currentList.isInbox) {
+      menuItems.push({
+        label: locationOf(currentList) === 'shared' ? 'Sharing…' : 'Share…',
+        onSelect: () => openDialog({ kind: 'share', target: 'list', id: currentList.id }),
+      });
     }
     menuItems.push({
       label: 'Clear completed tasks',
       danger: true,
-      disabled: !data || data.completed.length === 0,
+      disabled: viewOnly || !data || data.completed.length === 0,
       onSelect: () =>
         openDialog({
           kind: 'confirm',
@@ -135,6 +142,11 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         <Menu label="View options" trigger={<MoreIcon />} items={menuItems} />
       </header>
 
+      {viewOnly && currentList && (
+        <p className="readonly-note" role="note">
+          {currentList.ownerName ?? 'Someone'} shared this list with you to view only.
+        </p>
+      )}
       {canQuickAdd && (
         <QuickAdd
           key={quickAddListId + (view.kind === 'tag' ? view.tag : '')}

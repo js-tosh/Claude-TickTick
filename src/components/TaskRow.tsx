@@ -1,4 +1,4 @@
-import type { List, Task } from '../db/types';
+import { canEditList, type List, type Task } from '../db/types';
 import { formatDueLabel, formatTime, relativeBucket } from '../lib/dates';
 import { completeTask } from '../lib/complete';
 import { useLongPress } from '../lib/useLongPress';
@@ -74,6 +74,7 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
           <input
             type="checkbox"
             checked={done}
+            disabled={!canEditList(list)}
             onChange={(e) => completeTask(task.id, e.target.checked)}
             aria-label={done ? `Mark "${task.title}" not done` : `Complete "${task.title}"`}
           />

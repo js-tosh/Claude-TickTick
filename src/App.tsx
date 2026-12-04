@@ -70,6 +70,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [dialog, selectedTaskId, selectTask]);
 
+  // Anything that tries to change a view-only list is refused in the database layer; say so instead of failing quietly.
+  useEffect(() => {
+    const onRejected = (e: PromiseRejectionEvent) => {
+      if (e.reason instanceof Error && e.reason.name === 'ReadOnlyError') {
+        e.preventDefault();
+        showToast(e.reason.message);
+      }
+    };
+    window.addEventListener('unhandledrejection', onRejected);
+    return () => window.removeEventListener('unhandledrejection', onRejected);
+  }, [showToast]);
+
   // Android back: close the top layer; on another tab go back to Tasks; else leave the app.
   useBackHandler(tab !== 'tasks', () => setTab('tasks'));
   useAndroidBackButton();

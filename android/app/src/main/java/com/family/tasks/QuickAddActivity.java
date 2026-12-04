@@ -97,7 +97,8 @@ public class QuickAddActivity extends Activity {
             if (l != null && l.optBoolean("isInbox")) inboxId = l.optString("id");
         }
         String wanted = getIntent().getStringExtra(EXTRA_LIST);
-        listId = listName(wanted) != null ? wanted : inboxId;
+        // A list shared with me to view only cannot be added to: start in the Inbox instead.
+        listId = listName(wanted) != null && !isReadOnly(wanted) ? wanted : inboxId;
         if (listId.isEmpty()) listId = lists.optJSONObject(0).optString("id");
         if (getIntent().getBooleanExtra(EXTRA_DUE_TODAY, false)) dueDate = TaskDates.key(Calendar.getInstance());
 
@@ -531,14 +532,14 @@ public class QuickAddActivity extends Activity {
             column.addView(row(R.drawable.ic_qa_folder, k.muted, folder.optString("name"), false, 0, null));
             for (int l = 0; l < lists.length(); l++) {
                 JSONObject list = lists.optJSONObject(l);
-                if (list != null && folder.optString("id").equals(list.optString("folderId", ""))) {
+                if (list != null && !list.optBoolean("ro") && folder.optString("id").equals(list.optString("folderId", ""))) {
                     column.addView(listRow(d, list.optString("id"), list.optString("name"), R.drawable.ic_qa_list, 1));
                 }
             }
         }
         for (int l = 0; l < lists.length(); l++) {
             JSONObject list = lists.optJSONObject(l);
-            if (list == null || list.optBoolean("isInbox") || !location.equals(list.optString("location", "local"))) continue;
+            if (list == null || list.optBoolean("ro") || list.optBoolean("isInbox") || !location.equals(list.optString("location", "local"))) continue;
             String folder = list.optString("folderId", "");
             if (!folder.isEmpty() && !"null".equals(folder)) continue;
             any = true;
@@ -563,6 +564,14 @@ public class QuickAddActivity extends Activity {
                 d.dismiss();
             }
         });
+    }
+
+    private boolean isReadOnly(String id) {
+        for (int i = 0; i < lists.length(); i++) {
+            JSONObject l = lists.optJSONObject(i);
+            if (l != null && id.equals(l.optString("id"))) return l.optBoolean("ro");
+        }
+        return false;
     }
 
     private String listName(String id) {

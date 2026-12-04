@@ -34,6 +34,7 @@ export type Dialog =
   | { kind: 'tag'; tag: string }
   | { kind: 'settings' }
   | { kind: 'signin' }
+  | { kind: 'share'; target: 'list' | 'folder'; id: string }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;
 

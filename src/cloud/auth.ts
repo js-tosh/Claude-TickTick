@@ -10,6 +10,8 @@ export interface CloudUser {
   uid: string;
   email: string | null;
   name: string | null;
+  /** Google accounts always are; an email + password account is after the link in the email is opened. */
+  emailVerified: boolean;
 }
 
 export interface AuthState {
@@ -57,7 +59,7 @@ export function connectAuth(): Promise<void> {
     const { auth, authMod } = await getFirebase();
     authMod.onAuthStateChanged(auth, (u) => {
       if (u) {
-        const user: CloudUser = { uid: u.uid, email: u.email, name: u.displayName };
+        const user: CloudUser = { uid: u.uid, email: u.email, name: u.displayName, emailVerified: u.emailVerified };
         remember(true);
         authStore.set({ status: 'signedIn', user });
         onUser(user);
@@ -89,7 +91,30 @@ export async function signInWithEmail(email: string, password: string): Promise<
 export async function createAccount(email: string, password: string): Promise<void> {
   const { auth, authMod } = await getFirebase();
   await connectAuth();
-  await authMod.createUserWithEmailAndPassword(auth, email.trim(), password);
+  const created = await authMod.createUserWithEmailAndPassword(auth, email.trim(), password);
+  // Invitations are only handed to a verified address, so ask for the check straight away.
+  await authMod.sendEmailVerification(created.user).catch(() => undefined);
+}
+
+/** Send the "confirm your email" message again. */
+export async function resendVerification(): Promise<void> {
+  const { auth, authMod } = await getFirebase();
+  if (auth.currentUser) await authMod.sendEmailVerification(auth.currentUser);
+}
+
+/**
+ * After the link in the email was opened: ask Firebase again, and refresh the sign-in so the cloud
+ * sees the verified address. Resolves true if it is verified now.
+ */
+export async function refreshVerification(): Promise<boolean> {
+  const { auth } = await getFirebase();
+  const u = auth.currentUser;
+  if (!u) return false;
+  await u.reload();
+  await u.getIdToken(true);
+  const current = authStore.get();
+  if (current.user) authStore.set({ ...current, user: { ...current.user, emailVerified: u.emailVerified } });
+  return u.emailVerified;
 }
 
 export async function signInWithGoogle(): Promise<void> {
@@ -152,6 +177,8 @@ export function friendlyAuthError(e: unknown): string | null {
       return 'This sign-in method is not turned on in the Firebase project (Authentication → Sign-in method).';
     case 'auth/unauthorized-domain':
       return 'This web address is not allowed to sign in yet. Add it under Authentication → Settings → Authorized domains in Firebase.';
+    case 'auth/too-many-requests-verification':
+      return 'Too many emails sent. Wait a few minutes and try again.';
     case 'auth/user-disabled':
       return 'This account has been disabled.';
   }

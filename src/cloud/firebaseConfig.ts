@@ -11,3 +11,6 @@ export const firebaseConfig = {
   messagingSenderId: '599117936676',
   appId: '1:599117936676:web:c721a129117dd220eac0b1',
 };
+
+/** Where the web version lives (Firebase Hosting, docs/HOSTING.md); named in invitation emails. */
+export const WEB_URL = `https://${firebaseConfig.projectId}.web.app`;

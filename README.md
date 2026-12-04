@@ -113,6 +113,31 @@ never leave the phone.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
   Sharing lists with other people, assigning tasks and "edited by" come next.
 
+## Sharing lists and folders
+
+Put a list or folder in **Cloud**, then **⋯ → Share…** (or the list's ⋯ menu at the
+top of the screen).
+
+- **Invite by email**: type an address, choose **Can edit** or **Can view**, and tap
+  Invite. Your email app opens with the invitation written and addressed; send it.
+  (**Send another way…** offers WhatsApp, messages and so on.)
+- The person signs in with that address (creating an account if needed), confirms
+  the address once, and accepts the invitation at the top of the side panel. Until
+  they sign up, the invitation simply waits.
+- Their copy appears under **Shared with me**. **Can edit** lets them add, change,
+  tick off and delete tasks and notes; **Can view** only lets them look.
+- Only the owner invites, changes roles, removes people and deletes the list.
+  Removing someone, or deleting the list, removes it from their phone.
+- Sharing a **folder** shares every list in it, including lists added later.
+- Anyone can **Leave** a list shared with them (its ⋯ menu); that never changes the owner's copy.
+- Reminders are part of the task, so they ring on every phone that has the task.
+  A snooze on one phone applies to everyone for now.
+
+## The web version
+
+`https://just-task-it-87482.web.app` once Hosting is set up
+([docs/HOSTING.md](docs/HOSTING.md)): the same app in a browser, with the same sign-in.
+
 ## Backups and moving data
 
 Open **Tasks tab → ☰ → Settings & backup**. Under **Appearance**, besides

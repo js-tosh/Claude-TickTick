@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { pendingChanges, signOutAndClear, useAuth, useSyncStatus } from '../cloud';
+import { VerifyNotice } from './InvitationsCard';
 import { useUI } from '../state/ui';
 
 /** Settings → Cloud account: who is signed in and whether everything is saved. */
@@ -64,6 +65,7 @@ export function AccountSection() {
       <p className={sync.phase === 'error' ? 'auth-error' : 'muted'} role={sync.phase === 'error' ? 'alert' : undefined}>
         {line}
       </p>
+      <VerifyNotice />
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => void signOut()}>
           Sign out
