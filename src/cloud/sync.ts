@@ -93,6 +93,8 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
   let watch: RemoteWatch | null = null;
   /** key → what is being sent (`updatedAt`; -1 delete, -2 leave) until the cloud confirms. */
   const inFlight = new Map<string, number>();
+  /** Sends go out one after another, so a task is never written before the list it is in. */
+  let sending: Promise<void> = Promise.resolve();
   let stopped = false;
   let running = false;
   let again = false;
@@ -278,15 +280,10 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
           for (const d of chunkSet) inFlight.delete(keyOf(kind, d.id));
           for (const id of [...chunkDel, ...chunkLeave]) inFlight.delete(keyOf(kind, id));
         };
-        remote
-          .commit(
-            uid,
-            kind,
-            chunkSet.map((d) => toRemote(kind, d, listsHere)),
-            chunkDel,
-            chunkLeave,
-          )
-          .then(
+        const docs = chunkSet.map((d) => toRemote(kind, d, listsHere));
+        const job = () => {
+          if (stopped) return Promise.resolve();
+          return remote.commit(uid, kind, docs, chunkDel, chunkLeave).then(
             async () => {
               if (stopped) return;
               // Confirmed: this is now the agreed state, unless it changed while it was on its way.
@@ -305,6 +302,8 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
               publish();
             },
           );
+        };
+        sending = sending.then(job, job);
       }
     }
     publish();
