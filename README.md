@@ -58,6 +58,15 @@ Long-press the home screen → **Widgets** → **Just Do-IT!**. Ten widgets:
 - **Tasks**: any view, folder or list. Tap the title for **Choose List**
   (Local, Cloud and Shared with me; folders open with the arrow). Tasks are
   grouped under day headings; **+** opens quick add; the circle completes a task.
+- **Quick add**: the **+** on a widget opens a small window over the home screen
+  (the app doesn't open). Type the task and a description, then use the icons:
+  📅 **due date** (Today / Tomorrow / Next Mon / any date, an optional time, and a
+  **Remind me at the due time** check mark), 🚩 **priority** (Urgent, High, Medium,
+  Low), and the list name to pick **where it goes**: Local, Cloud or Shared with me,
+  then the folder and list. A Today or Next 7 days widget starts with today as the
+  due date, and a list widget starts in that list. The task shows in the widgets
+  at once and its reminder is already set; the app adds it to its own data the
+  next time it opens.
 - **Eisenhower matrix**: the four quadrants with a circle on each task.
 - **Next 7 days**: what is coming up, by day (overdue first).
 - **Calendar: month** and **Calendar: week**: dated tasks on each day; ‹ › move

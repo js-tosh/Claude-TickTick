@@ -265,18 +265,23 @@ public class NotificationActions extends BroadcastReceiver {
      */
     private static long snoozeTask(Context c, String taskId, String title, int minutes, boolean note, long now) throws Exception {
         long until = now + minutes * 60_000L;
+        postReminderChain(c, taskId, title, until, note, "Snoozed reminder");
+        return until;
+    }
+
+    /** The reminder at `at`, then (for tasks) the "still open, snooze?" follow-ups every 15 minutes. */
+    private static void postReminderChain(Context c, String taskId, String title, long at, boolean note, String firstText) throws Exception {
         int count = note ? 1 : 1 + FOLLOW_UPS;
         int[] ids = nextTaskPostIds(c, count);
         for (int k = 0; k < count; k++) {
             JSONArray later = new JSONArray();
             for (int j = k + 1; j < count; j++) later.put(ids[j]);
-            schedulePost(c, ids[k], until + k * FOLLOW_UP_MS, taskNotification(c, ids[k], taskId, title, k, later, note));
+            schedulePost(c, ids[k], at + k * FOLLOW_UP_MS, taskNotification(c, ids[k], taskId, title, k, later, note, firstText));
         }
         rememberTaskPosts(c, taskId, ids);
-        return until;
     }
 
-    private static Notification taskNotification(Context c, int id, String taskId, String title, int followUp, JSONArray later, boolean note) throws Exception {
+    private static Notification taskNotification(Context c, int id, String taskId, String title, int followUp, JSONArray later, boolean note, String firstText) throws Exception {
         JSONObject extra = new JSONObject().put("kind", "task").put("taskId", taskId).put("title", title).put("note", note).put("followIds", later);
         JSONArray actions = new JSONArray();
         if (!note) actions.put(new JSONObject().put("id", "done").put("title", "Mark done"));
@@ -288,8 +293,8 @@ public class NotificationActions extends BroadcastReceiver {
         b.setSmallIcon(R.drawable.ic_stat_tasks)
             .setColor(Color.parseColor("#4772fa"))
             .setContentTitle(followUp > 0 ? "Still to do: " + title : title)
-            .setContentText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : "Snoozed reminder")
-            .setStyle(new Notification.BigTextStyle().bigText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : "Snoozed reminder"))
+            .setContentText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : firstText)
+            .setStyle(new Notification.BigTextStyle().bigText(followUp > 0 ? "Not marked done yet. Snooze it? Choose 15 minutes, 30 minutes, 1 hour or 1 day." : firstText))
             .setAutoCancel(true)
             .setPriority(Notification.PRIORITY_HIGH)
             .setContentIntent(openApp(c, id, "task", taskId))
@@ -352,6 +357,37 @@ public class NotificationActions extends BroadcastReceiver {
             FocusAlarmPlugin.emitQueued();
             Widgets.updateAll(c);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * A task typed into a widget's quick-add window (QuickAddActivity). The app
+     * may not be running, so: queue it for the app to add, show it in the
+     * widgets right away, and set its reminder here. The app replaces that
+     * reminder with its own when it next runs (the same way it does for snoozes).
+     */
+    static void createFromWidget(Context c, JSONObject task) {
+        try {
+            long now = System.currentTimeMillis();
+            enqueue(c, new JSONObject().put("at", now).put("kind", "task").put("actionId", "create").put("task", task));
+            WidgetStore.addTask(c, task);
+            remindFromWidget(c, task, now);
+            FocusAlarmPlugin.emitQueued();
+            Widgets.updateAll(c);
+        } catch (Exception ignored) {}
+    }
+
+    /** The new task's reminder, if it has one still to come (and the follow-ups after it). */
+    private static void remindFromWidget(Context c, JSONObject task, long now) throws Exception {
+        if (task.isNull("reminderMinutes") || task.isNull("dueDate")) return;
+        long at = TaskDates.reminderAt(
+            task.getString("dueDate"),
+            task.isNull("dueTime") ? null : task.getString("dueTime"),
+            task.isNull("reminderTime") ? null : task.getString("reminderTime"),
+            task.getInt("reminderMinutes"));
+        if (at <= now + 1000) return;
+        boolean timed = !task.isNull("dueTime");
+        String due = TaskDates.label(task.getString("dueDate"), timed ? task.getString("dueTime") : null, java.util.Calendar.getInstance(), false);
+        postReminderChain(c, task.getString("id"), task.getString("title"), at, false, timed ? "Due " + due : "Due today");
     }
 
     /** Check in, pressed on the habits widget. */

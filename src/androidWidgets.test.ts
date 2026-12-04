@@ -10,6 +10,15 @@ const layouts = import.meta.glob('../android/app/src/main/res/layout/widget_*.xm
   string
 >;
 
+const sources = import.meta.glob('../android/app/src/main/java/com/family/tasks/*.java', { query: '?raw', import: 'default', eager: true }) as Record<
+  string,
+  string
+>;
+const source = (name: string) => Object.entries(sources).find(([path]) => path.endsWith(`/${name}.java`))?.[1] ?? '';
+const manifest = (
+  import.meta.glob('../android/app/src/main/AndroidManifest.xml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+)['../android/app/src/main/AndroidManifest.xml'];
+
 const ALLOWED = new Set([
   'FrameLayout', 'LinearLayout', 'RelativeLayout', 'GridLayout', 'AnalogClock', 'Button', 'Chronometer', 'ImageButton',
   'ImageView', 'ProgressBar', 'TextView', 'ViewFlipper', 'ListView', 'GridView', 'StackView', 'AdapterViewFlipper', 'ViewStub',
@@ -26,4 +35,21 @@ describe('Android widget layouts', () => {
       expect(tags.filter((t) => !ALLOWED.has(t))).toEqual([]);
     });
   }
+});
+
+describe('the + on a widget', () => {
+  it('opens the quick-add window, not the app', () => {
+    // A launchAction "quickAdd" would open the whole app; every + must use the popup instead.
+    for (const name of ['Widgets', 'ChartWidgets']) expect(source(name)).not.toContain('"quickAdd"');
+    expect(source('Widgets')).toContain('quickAdd(c, id * 1000 + 1');
+    expect(source('ChartWidgets')).toContain('Widgets.quickAdd(');
+  });
+
+  it('has its window and icons declared', () => {
+    expect(manifest).toContain('android:name=".QuickAddActivity"');
+    for (const icon of ['calendar', 'bell', 'flag', 'inbox', 'list', 'folder', 'send', 'check']) {
+      expect(Object.keys(sources).length).toBeGreaterThan(0);
+      expect(source('QuickAddActivity')).toContain(`R.drawable.ic_qa_${icon}`);
+    }
+  });
 });

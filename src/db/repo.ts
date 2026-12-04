@@ -3,6 +3,7 @@ import { DEFAULT_PRIORITY, type Folder, type ItemKind, type List, type Location,
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/dates';
 import { clearDeliveredTaskReminders } from '../lib/notifications';
+import type { QueuedNewTask } from '../lib/focusAlarmPlugin';
 
 const now = () => Date.now();
 
@@ -145,6 +146,8 @@ async function deleteListInternal(id: string) {
 // ---------------------------------------------------------------------------
 
 export interface NewTaskInput {
+  /** Only when the id already exists elsewhere (a task typed into the widget popup). */
+  id?: string;
   listId: string;
   title: string;
   parentId?: string | null;
@@ -171,7 +174,7 @@ export async function createTask(input: NewTaskInput): Promise<Task> {
     sortOrder = (first?.sortOrder ?? 0) - 1;
   }
   const task: Task = {
-    id: newId(),
+    id: input.id ?? newId(),
     listId: input.listId,
     parentId: input.parentId ?? null,
     kind: input.kind ?? 'task',
@@ -192,6 +195,29 @@ export async function createTask(input: NewTaskInput): Promise<Task> {
   };
   await db.tasks.add(task);
   return task;
+}
+
+/**
+ * A task typed into the widget's quick-add popup, handed over by the phone.
+ * It keeps the id the popup gave it (a reminder is already set for that id),
+ * lands in the Inbox if its list is gone, and is not added twice.
+ */
+export async function createTaskFromWidget(t: QueuedNewTask): Promise<Task | null> {
+  if (!t.id || (await db.tasks.get(t.id))) return null;
+  const listId = (await db.lists.get(t.listId))?.id ?? (await getInbox()).id;
+  const priority = ([0, 1, 3, 5] as const).find((p) => p === t.priority) ?? DEFAULT_PRIORITY;
+  const hasDate = !!t.dueDate;
+  return createTask({
+    id: t.id,
+    listId,
+    title: t.title,
+    notes: t.notes ?? '',
+    dueDate: hasDate ? t.dueDate : null,
+    dueTime: hasDate ? t.dueTime || null : null,
+    priority,
+    reminderMinutes: hasDate && typeof t.reminderMinutes === 'number' ? t.reminderMinutes : null,
+    reminderTime: hasDate && typeof t.reminderMinutes === 'number' && !t.dueTime ? t.reminderTime || null : null,
+  });
 }
 
 export type TaskPatch = Partial<

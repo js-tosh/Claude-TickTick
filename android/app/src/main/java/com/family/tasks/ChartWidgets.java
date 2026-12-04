@@ -102,7 +102,7 @@ final class ChartWidgets {
             rv.setOnClickPendingIntent(R.id.canvas_prev, Widgets.act(c, id * 1000 + 11, "calNav", "widgetId", String.valueOf(id), "delta", "-1"));
             rv.setOnClickPendingIntent(R.id.canvas_next, Widgets.act(c, id * 1000 + 12, "calNav", "widgetId", String.valueOf(id), "delta", "1"));
             rv.setOnClickPendingIntent(R.id.canvas_icon, Widgets.act(c, id * 1000 + 13, "calNav", "widgetId", String.valueOf(id), "delta", "0"));
-            rv.setOnClickPendingIntent(R.id.canvas_add, Widgets.act(c, id * 1000 + 14, "open", "launchAction", "quickAdd"));
+            rv.setOnClickPendingIntent(R.id.canvas_add, Widgets.quickAdd(c, id * 1000 + 14, null, false));
         }
         return rv;
     }

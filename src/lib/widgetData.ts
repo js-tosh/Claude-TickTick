@@ -25,6 +25,8 @@ export interface WidgetTask {
 /** A day heading between tasks ("Overdue", "Today · Wed, Dec 2", "No date"). */
 export interface WidgetHeader {
   h: string;
+  /** 'overdue', 'none' or the day ('YYYY-MM-DD'): lets the phone slot in a task added from the widget. */
+  k?: string;
 }
 export type WidgetRow = WidgetTask | WidgetHeader;
 
@@ -159,7 +161,7 @@ function withHeadings(tasks: Task[], today: string, now: Date, toWidget: (t: Tas
     const key = !t.dueDate ? 'none' : t.dueDate < today ? 'overdue' : t.dueDate;
     if (key !== current) {
       current = key;
-      out.push({ h: key === 'none' ? 'No date' : key === 'overdue' ? 'Overdue' : formatDayHeading(key, now) });
+      out.push({ h: key === 'none' ? 'No date' : key === 'overdue' ? 'Overdue' : formatDayHeading(key, now), k: key });
     }
     out.push(toWidget(t));
   }

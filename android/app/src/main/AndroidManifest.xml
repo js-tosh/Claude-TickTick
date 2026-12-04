@@ -35,6 +35,16 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- The small "add a task" window a widget's + opens over the home screen. -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:windowSoftInputMode="stateVisible|adjustResize"
+            android:theme="@style/QuickAddTheme" />
+
         <!-- Home-screen widgets: tasks (any list, folder or view), next 7 days, focus timer, habits. -->
         <receiver
             android:name=".TasksWidgetProvider"

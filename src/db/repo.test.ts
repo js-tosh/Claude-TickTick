@@ -5,6 +5,7 @@ import {
   createFolder,
   createList,
   createTask,
+  createTaskFromWidget,
   deleteFolder,
   deleteList,
   deleteTask,
@@ -213,5 +214,48 @@ describe('places and notes', () => {
     expect((await db.folders.toArray())[0].location).toBe('cloud');
     expect((await db.lists.filter((x) => x.name === 'Bogota').first())?.location).toBe('cloud');
     expect((await db.tasks.toArray())[0].kind).toBe('note');
+  });
+});
+
+describe('tasks typed into the widget popup', () => {
+  const base = { notes: '', dueDate: null, dueTime: null, priority: 0, reminderMinutes: null, reminderTime: null };
+
+  it('keeps the id, list, date, priority and reminder it was given', async () => {
+    const inbox = await ensureInbox();
+    const list = await createList('Home');
+    const made = await createTaskFromWidget({
+      ...base,
+      id: 'w1',
+      listId: list.id,
+      title: 'Call the plumber',
+      notes: 'ask about the tap',
+      dueDate: '2026-12-05',
+      dueTime: '15:30',
+      priority: 3,
+      reminderMinutes: 0,
+    });
+    expect(made).toMatchObject({ id: 'w1', listId: list.id, dueDate: '2026-12-05', dueTime: '15:30', priority: 3, reminderMinutes: 0, status: 'open' });
+    expect(inbox.id).not.toBe(list.id);
+  });
+
+  it('is not added twice when handed over again', async () => {
+    const inbox = await ensureInbox();
+    await createTaskFromWidget({ ...base, id: 'w2', listId: inbox.id, title: 'Once' });
+    expect(await createTaskFromWidget({ ...base, id: 'w2', listId: inbox.id, title: 'Once' })).toBeNull();
+    expect(await db.tasks.count()).toBe(1);
+  });
+
+  it('goes to the Inbox when its list was deleted, and drops a time or reminder without a date', async () => {
+    const inbox = await ensureInbox();
+    const made = await createTaskFromWidget({ ...base, id: 'w3', listId: 'gone', title: 'Lost', dueTime: '09:00', reminderMinutes: 0, priority: 2 });
+    expect(made).toMatchObject({ listId: inbox.id, dueDate: null, dueTime: null, reminderMinutes: null, priority: 0 });
+  });
+
+  it('remembers the all-day reminder time, and ignores it when the task has a time', async () => {
+    const inbox = await ensureInbox();
+    const allDay = await createTaskFromWidget({ ...base, id: 'w4', listId: inbox.id, title: 'All day', dueDate: '2026-12-05', reminderMinutes: 0, reminderTime: '09:00' });
+    expect(allDay).toMatchObject({ dueTime: null, reminderMinutes: 0, reminderTime: '09:00' });
+    const timed = await createTaskFromWidget({ ...base, id: 'w5', listId: inbox.id, title: 'Timed', dueDate: '2026-12-05', dueTime: '10:00', reminderMinutes: 0, reminderTime: '09:00' });
+    expect(timed).toMatchObject({ dueTime: '10:00', reminderMinutes: 0, reminderTime: null });
   });
 });

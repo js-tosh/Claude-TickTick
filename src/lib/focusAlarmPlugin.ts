@@ -115,6 +115,21 @@ export interface QueuedAction {
   timerId?: string;
   /** A snooze pressed natively: when the reminder rings again (ms). */
   until?: number;
+  /** A task typed into the widget's quick-add popup (actionId 'create'). */
+  task?: QueuedNewTask;
+}
+
+/** What the widget's quick-add popup hands over; dates are 'YYYY-MM-DD' and times 'HH:mm'. */
+export interface QueuedNewTask {
+  id: string;
+  listId: string;
+  title: string;
+  notes: string;
+  dueDate: string | null;
+  dueTime: string | null;
+  priority: number;
+  reminderMinutes: number | null;
+  reminderTime: string | null;
 }
 
 const webStub: FocusAlarmPlugin = {

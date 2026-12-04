@@ -6,7 +6,7 @@
  */
 import { db } from '../db/db';
 import { setHabitValue } from '../db/habits';
-import { setTaskDone, updateTask } from '../db/repo';
+import { createTaskFromWidget, setTaskDone, updateTask } from '../db/repo';
 import { goalAmount } from '../lib/habitStats';
 import { FocusAlarm, type QueuedAction } from '../lib/focusAlarmPlugin';
 import { clearDeliveredHabitReminders, HABIT_CHECK_IN_ACTION_ID, TASK_DONE_ACTION_ID, TASK_SNOOZE_ACTION_ID } from '../lib/notifications';
@@ -36,7 +36,10 @@ async function drain(): Promise<boolean> {
   const focus: QueuedAction[] = [];
   for (const a of actions) {
     try {
-      if (a.kind === 'task' && a.actionId === TASK_DONE_ACTION_ID && a.taskId) {
+      if (a.kind === 'task' && a.actionId === 'create' && a.task) {
+        // Typed into the widget's quick-add popup, possibly with the app closed.
+        if (await createTaskFromWidget(a.task)) changedTasks = true;
+      } else if (a.kind === 'task' && a.actionId === TASK_DONE_ACTION_ID && a.taskId) {
         const task = await db.tasks.get(a.taskId);
         if (task && task.status === 'open') {
           await setTaskDone(task.id, true);

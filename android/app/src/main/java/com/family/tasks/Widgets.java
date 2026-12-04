@@ -52,6 +52,7 @@ final class Widgets {
         int accent;
         int accentText;
         int track;
+        boolean dark;
         int urgent = Color.parseColor("#E5484D");
         int high = Color.parseColor("#F5A623");
         int medium;
@@ -65,6 +66,7 @@ final class Widgets {
             else dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             boolean mellow = "mellow".equals(data.optString("palette", "classic"));
             Colors k = new Colors();
+            k.dark = dark;
             if (mellow && dark) {
                 k.bg = Color.parseColor("#17231D"); k.text = Color.parseColor("#E4EDE7"); k.muted = Color.parseColor("#A2B1A8");
                 k.accent = Color.parseColor("#66BE92"); k.accentText = Color.parseColor("#0B1A13"); k.track = Color.parseColor("#22322A");
@@ -179,6 +181,20 @@ final class Widgets {
         return PendingIntent.getActivity(c, requestCode, i, flags);
     }
 
+    /**
+     * The + on a widget: the small add-a-task window over the home screen (not the
+     * app). It starts in `listId` (the Inbox if null) and, for "Today" style
+     * views, with today as the due date.
+     */
+    static PendingIntent quickAdd(Context c, int requestCode, String listId, boolean dueToday) {
+        Intent i = new Intent(c, QuickAddActivity.class).setAction("com.family.tasks.QUICK_ADD:" + requestCode);
+        if (listId != null) i.putExtra(QuickAddActivity.EXTRA_LIST, listId);
+        i.putExtra(QuickAddActivity.EXTRA_DUE_TODAY, dueToday);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getActivity(c, requestCode, i, flags);
+    }
+
     // ---- Task list widgets (a chosen view, and the next 7 days) -----------------------------
 
     static String builtinTitle(String key) {
@@ -204,7 +220,9 @@ final class Widgets {
         rv.setTextColor(R.id.widget_add_glyph, k.accentText);
         rv.setTextColor(R.id.widget_empty, k.muted);
         rv.setTextViewText(R.id.widget_empty, "Nothing here. Tap + to add a task.");
-        rv.setOnClickPendingIntent(R.id.widget_add, act(c, id * 1000 + 1, "open", "launchAction", "quickAdd"));
+        // Today and the next 7 days start with today as the due date; a list starts in that list.
+        boolean dueToday = week || "today".equals(key);
+        rv.setOnClickPendingIntent(R.id.widget_add, quickAdd(c, id * 1000 + 1, key.startsWith("list:") ? key.substring(5) : null, dueToday));
         if (week) {
             rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openTasks"));
         } else {
@@ -241,7 +259,7 @@ final class Widgets {
         rv.setTextColor(R.id.widget_title, k.text);
         rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
         rv.setTextColor(R.id.widget_add_glyph, k.accentText);
-        rv.setOnClickPendingIntent(R.id.widget_add, act(c, id * 1000 + 1, "open", "launchAction", "quickAdd"));
+        rv.setOnClickPendingIntent(R.id.widget_add, quickAdd(c, id * 1000 + 1, null, false));
         rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openMatrix"));
         // Quadrants in the app's order: I urgent, II high, III medium, IV low.
         int[] priority = { 5, 3, 1, 0 };
