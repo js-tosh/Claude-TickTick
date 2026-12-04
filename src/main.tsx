@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { UIProvider, applyTheme } from './state/ui';
 import { isNative, requestPersistentStorage } from './lib/platform';
+import { bootCloud } from './cloud';
 import './styles/global.css';
 
 // Apply the saved theme before first paint to avoid a flash.
@@ -20,6 +21,9 @@ if (!isNative) {
   void import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
   requestPersistentStorage();
 }
+
+// Pick the cloud sign-in back up if this device used it before (loads nothing otherwise).
+bootCloud();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

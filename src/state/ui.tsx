@@ -33,6 +33,7 @@ export type Dialog =
   | { kind: 'list'; listId?: string; folderId?: string | null; location?: Location }
   | { kind: 'tag'; tag: string }
   | { kind: 'settings' }
+  | { kind: 'signin' }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;
 

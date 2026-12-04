@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LOCATIONS, locationOf, type Folder, type List, type Location } from '../db/types';
-import { CLOUD_READY } from '../lib/cloud';
+import { useAuth } from '../cloud';
 
 interface Props {
   lists: List[];
@@ -15,6 +15,7 @@ interface Props {
  * list is the decision; location and folder only narrow what is offered.
  */
 export function PlacePicker({ lists, folders, value, onChange }: Props) {
+  const signedIn = useAuth().status === 'signedIn';
   const current = lists.find((l) => l.id === value);
   const [location, setLocation] = useState<Location>(current ? locationOf(current) : 'local');
   const [folderId, setFolderId] = useState<string>(current?.folderId ?? '');
@@ -35,9 +36,10 @@ export function PlacePicker({ lists, folders, value, onChange }: Props) {
           }}
         >
           {LOCATIONS.map((l) => (
-            <option key={l.id} value={l.id} disabled={l.id !== 'local' && !CLOUD_READY}>
+            <option key={l.id} value={l.id} disabled={l.id === 'shared' || (l.id === 'cloud' && !signedIn)}>
               {l.label}
-              {l.id !== 'local' && !CLOUD_READY ? ' (sign-in coming soon)' : ''}
+              {l.id === 'cloud' && !signedIn ? ' (sign in first)' : ''}
+              {l.id === 'shared' ? ' (coming next)' : ''}
             </option>
           ))}
         </select>

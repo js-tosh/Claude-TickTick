@@ -7,6 +7,7 @@ import { updateSettings, useSettings } from '../../state/settings';
 import { CopyIcon, DownloadIcon, MoonIcon, PasteIcon, SunIcon, UploadIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { ReminderSettings } from '../BackgroundNotice';
+import { AccountSection } from '../AccountSection';
 import { FocusSoundSetting, ReminderSoundSetting } from '../SoundSetting';
 
 interface Props {
@@ -108,7 +109,7 @@ export function SettingsDialog({ stats }: Props) {
     openDialog({
       kind: 'confirm',
       title: 'Delete all data on this device?',
-      message: 'All tasks, habits and focus history on this device will be permanently deleted. Export a backup first if you want to keep them.',
+      message: 'All tasks, habits and focus history on this device will be permanently deleted. Export a backup first if you want to keep them. Cloud lists are not deleted from your account; they come back when this device syncs.',
       confirmLabel: 'Delete everything',
       danger: true,
       onConfirm: async () => {
@@ -154,6 +155,11 @@ export function SettingsDialog({ stats }: Props) {
       </section>
 
       <section className="settings-section">
+        <h3>Cloud account</h3>
+        <AccountSection />
+      </section>
+
+      <section className="settings-section">
         <h3>Sounds</h3>
         <ReminderSoundSetting />
         <FocusSoundSetting />
@@ -179,7 +185,7 @@ export function SettingsDialog({ stats }: Props) {
       <section className="settings-section">
         <h3>Export</h3>
         <p className="muted">
-          Your data lives only on this device. Export a backup to keep it safe or to move it to another device.
+          Local lists, habits and focus history live only on this device (Cloud lists are also kept in your account). Export a backup to keep a copy safe or to move it to another device.
           Currently: {plural(stats.tasks, 'task')} in {plural(stats.lists, 'list')} and {plural(stats.folders, 'folder')},{' '}
           {plural(stats.habits, 'habit')}, {plural(stats.sessions, 'focus session')}.
         </p>

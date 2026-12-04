@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "599117936676",
+    "project_id": "just-task-it-87482",
+    "storage_bucket": "just-task-it-87482.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:599117936676:android:cc159e5a9a8b487deac0b1",
+        "android_client_info": {
+          "package_name": "com.family.tasks"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "599117936676-9bpk1pk19aoc16ao82m6vkuv5ckjrf30.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.family.tasks",
+            "certificate_hash": "6c69a740ecdec37474d33ccd67f41a39d64f8ad3"
+          }
+        },
+        {
+          "client_id": "599117936676-16enaqvukuq0hc0bo783g73ns4rk8g07.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDbqOe3bnEUbfqbAEgBlQIhT6C_OJeNNjI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "599117936676-16enaqvukuq0hc0bo783g73ns4rk8g07.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

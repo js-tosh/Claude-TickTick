@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { createList, updateList } from '../../db/repo';
+import { createList, setListLocation, updateList } from '../../db/repo';
 import { LIST_COLORS, locationOf, type Folder, type List, type Location } from '../../db/types';
 import { useUI } from '../../state/ui';
+import { LocationField } from '../LocationField';
 import { Modal } from '../Modal';
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
 }
 
 export function ListDialog({ list, folders: allFolders, defaultFolderId, location: newLocation = 'local' }: Props) {
-  const location = list ? locationOf(list) : newLocation;
+  const original = list ? locationOf(list) : newLocation;
+  const [location, setLocation] = useState<Location>(original);
   // Only folders in the same place: a local list can't sit in a cloud folder.
   const folders = allFolders.filter((f) => locationOf(f) === location);
   const { closeDialog, setView } = useUI();
@@ -28,6 +30,7 @@ export function ListDialog({ list, folders: allFolders, defaultFolderId, locatio
     try {
       if (list) {
         await updateList(list.id, { name: name.trim(), folderId: folderId || null, color });
+        if (location !== original) await setListLocation(list.id, location, folderId || null);
       } else {
         const created = await createList(name, folderId || null, color, location);
         setView({ kind: 'list', listId: created.id });
@@ -63,6 +66,18 @@ export function ListDialog({ list, folders: allFolders, defaultFolderId, locatio
           <span className="field-label">List name</span>
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Groceries" />
         </label>
+        {!list?.isInbox && (
+          <LocationField
+            what="list"
+            value={location}
+            original={list ? original : undefined}
+            onChange={(l) => {
+              setLocation(l);
+              // The chosen folder only stays if it lives in the new place.
+              if (!allFolders.some((f) => f.id === folderId && locationOf(f) === l)) setFolderId('');
+            }}
+          />
+        )}
         <label className="field">
           <span className="field-label">Folder</span>
           <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>

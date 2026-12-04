@@ -57,6 +57,19 @@ export async function updateFolder(id: string, patch: Partial<Pick<Folder, 'name
 }
 
 /**
+ * Move a folder, and the lists in it, between Local and Cloud. (Tasks live
+ * where their list lives, so they go along.)
+ */
+export async function setFolderLocation(id: string, location: Location): Promise<void> {
+  await db.transaction('rw', db.folders, db.lists, async () => {
+    const folder = await db.folders.get(id);
+    if (!folder || (folder.location ?? 'local') === location) return;
+    await db.folders.update(id, { location, updatedAt: now() });
+    await db.lists.where('folderId').equals(id).modify({ location, updatedAt: now() });
+  });
+}
+
+/**
  * Delete a folder. Lists inside move to the top level (like TickTick), unless
  * `deleteLists` is true, in which case lists and their tasks are deleted too.
  */
@@ -102,6 +115,23 @@ export async function createList(
 
 export async function updateList(id: string, patch: Partial<Pick<List, 'name' | 'folderId' | 'color' | 'sortOrder' | 'location'>>) {
   await db.lists.update(id, { ...patch, updatedAt: now() });
+}
+
+/**
+ * Move a list between Local and Cloud. A list in a folder lives where the
+ * folder does, so unless `folderId` names a folder in the new place it goes to
+ * the top level there. The Inbox always stays local.
+ */
+export async function setListLocation(id: string, location: Location, folderId?: string | null): Promise<void> {
+  await db.transaction('rw', db.lists, db.folders, async () => {
+    const list = await db.lists.get(id);
+    if (!list || list.isInbox) return;
+    const wanted = folderId === undefined ? list.folderId : folderId;
+    const folder = wanted ? await db.folders.get(wanted) : undefined;
+    const keep = folder && (folder.location ?? 'local') === location ? folder.id : null;
+    if ((list.location ?? 'local') === location && keep === list.folderId) return;
+    await db.lists.update(id, { location, folderId: keep, updatedAt: now() });
+  });
 }
 
 /**
@@ -286,7 +316,7 @@ export async function setTaskDone(id: string, done: boolean): Promise<void> {
           await createTask({ listId: next.listId, parentId: next.id, title: s.title, priority: s.priority });
         }
         // Stop the completed copy from spawning again if it gets un-done later.
-        await db.tasks.update(id, { repeat: 'none' });
+        await db.tasks.update(id, { repeat: 'none', updatedAt: now() });
       }
     }
   });
@@ -367,7 +397,8 @@ export async function moveTaskBefore(taskId: string, beforeTaskId: string | null
   await db.transaction('rw', db.tasks, async () => {
     const base = Math.min(...siblings.map((t) => t.sortOrder));
     for (let i = 0; i < ordered.length; i++) {
-      await db.tasks.update(ordered[i].id, { sortOrder: base + i });
+      // Only the tasks that actually moved change (and are synced).
+      if (ordered[i].sortOrder !== base + i) await db.tasks.update(ordered[i].id, { sortOrder: base + i, updatedAt: now() });
     }
   });
 }
@@ -390,7 +421,8 @@ export function normalizeTags(tags: string[]): string[] {
 
 /** Wipe everything (used by "Replace" import and the reset button). */
 export async function clearAll() {
-  await db.transaction('rw', [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions], async () => {
+  await db.transaction('rw', [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow], async () => {
+    await db.syncShadow.clear();
     await db.tasks.clear();
     await db.lists.clear();
     await db.folders.clear();

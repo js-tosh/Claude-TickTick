@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { FocusSession, Folder, Habit, HabitLog, List, Task } from './types';
+import type { FocusSession, Folder, Habit, HabitLog, List, SyncShadow, Task } from './types';
 
 /**
  * Local database. Everything lives in the browser's / WebView's IndexedDB,
@@ -12,6 +12,8 @@ export class TasksDB extends Dexie {
   habits!: EntityTable<Habit, 'id'>;
   habitLogs!: EntityTable<HabitLog, 'id'>;
   focusSessions!: EntityTable<FocusSession, 'id'>;
+  /** What the cloud copy of each item looked like when it was last in sync (src/cloud/sync.ts). */
+  syncShadow!: EntityTable<SyncShadow, 'key'>;
 
   constructor(name = 'ticktick-clone') {
     super(name);
@@ -25,6 +27,10 @@ export class TasksDB extends Dexie {
       habits: 'id, sortOrder',
       habitLogs: 'id, habitId, date, [habitId+date]',
       focusSessions: 'id, startedAt, activity',
+    });
+    // Version 3 adds the cloud sync bookkeeping, again without touching existing data.
+    this.version(3).stores({
+      syncShadow: 'key',
     });
   }
 }

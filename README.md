@@ -96,6 +96,23 @@ the watch at any moment. The app catches up with what was
 pressed the next time it opens. If nothing shows on the watch, check the app is
 allowed under Notifications in the watch's companion app.
 
+## Cloud account
+
+**☰ → Settings & backup → Cloud account** signs you in with email and password
+or Google. Lists, folders, tasks and notes in **Cloud** (the sidebar section,
+or **Edit list → Location → Cloud**) are saved to your account and appear on
+every device you sign in on, in the app and in the web version. Local lists
+never leave the phone.
+
+- Works offline: changes wait on the phone and are sent when you are back online.
+- If the same item is changed on two devices, the later change wins.
+- Moving a list to Local removes it from the account (and your other devices);
+  moving it to Cloud uploads it with its tasks.
+- **Sign out** removes the Cloud lists from this phone (they stay in the account
+  and come back when you sign in), after sending anything still waiting.
+- Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
+  Sharing lists with other people, assigning tasks and "edited by" come next.
+
 ## Backups and moving data
 
 Open **Tasks tab → ☰ → Settings & backup**. Under **Appearance**, besides

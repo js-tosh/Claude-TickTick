@@ -3440,3 +3440,50 @@ button.session-main:hover {
   max-height: 320px;
   overflow-y: auto;
 }
+
+/* ===========================================================================
+   Cloud account: sign-in dialog
+=========================================================================== */
+.auth-google {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 6px;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 12px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.auth-or::before,
+.auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.auth-error {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  color: var(--danger, #d92d20);
+}
+.auth-info {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.nav-signin {
+  margin: 4px 12px 8px;
+}
+.nav-warning {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--danger);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

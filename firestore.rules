@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Just Task-it: each person can read and change only their own items.
+// (Sharing a list with other people will extend these rules later.)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The item belongs to the signed-in account.
+    function owns(data) {
+      return signedIn() && data.ownerId == request.auth.uid;
+    }
+
+    // A new or changed item must name the signed-in account as its owner, carry its own id, and have a timestamp.
+    function valid(id) {
+      return signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == id
+        && request.resource.data.updatedAt is number;
+    }
+
+    match /folders/{id} {
+      allow read: if owns(resource.data);
+      allow create, update: if valid(id) && (resource == null || owns(resource.data));
+      // Deleting something already gone is fine.
+      allow delete: if signedIn() && (resource == null || owns(resource.data));
+    }
+
+    match /lists/{id} {
+      allow read: if owns(resource.data);
+      allow create, update: if valid(id) && (resource == null || owns(resource.data));
+      allow delete: if signedIn() && (resource == null || owns(resource.data));
+    }
+
+    match /tasks/{id} {
+      allow read: if owns(resource.data);
+      allow create, update: if valid(id)
+        && (resource == null || owns(resource.data))
+        && request.resource.data.listId is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 2000;
+      allow delete: if signedIn() && (resource == null || owns(resource.data));
+    }
+
+    // Everything else stays closed.
+  }
+}

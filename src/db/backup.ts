@@ -111,9 +111,11 @@ export interface ImportResult {
  */
 export async function importJSON(text: string, mode: ImportMode): Promise<ImportResult> {
   const parsed = parseBackup(text);
-  const tables = [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions];
+  const tables = [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow];
   await db.transaction('rw', tables, async () => {
     if (mode === 'replace') {
+      // Clearing the sync bookkeeping too means cloud lists missing from the file are
+      // downloaded again instead of being taken as "deleted here" and removed from the cloud.
       for (const t of tables) await t.clear();
       await db.folders.bulkAdd(parsed.folders);
       await db.lists.bulkAdd(parsed.lists);

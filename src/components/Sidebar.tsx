@@ -23,7 +23,7 @@ import {
   WeekIcon,
 } from './Icons';
 import { Menu } from './Menu';
-import { CLOUD_READY } from '../lib/cloud';
+import { useAuth, useSyncStatus } from '../cloud';
 
 interface Props {
   folders: Folder[];
@@ -270,11 +270,14 @@ function LocationSection({
   onDeleteFolder: (f: Folder) => void;
 }) {
   const { openDialog } = useUI();
+  const auth = useAuth();
+  const sync = useSyncStatus();
+  const cloudReady = auth.status === 'signedIn';
   const folders = allFolders.filter((f) => locationOf(f) === location);
   const lists = allLists.filter((l) => locationOf(l) === location);
   const listsByFolder = groupByFolder(lists);
   const topLevelLists = lists.filter((l) => !l.folderId && !l.isInbox);
-  const canAdd = location === 'local' || (location === 'cloud' && CLOUD_READY);
+  const canAdd = location === 'local' || (location === 'cloud' && cloudReady);
   const empty = folders.length === 0 && topLevelLists.length === 0;
 
   return (
@@ -323,7 +326,7 @@ function LocationSection({
                 className="row-menu"
                 items={[
                   { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
-                  { label: 'Rename folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
+                  { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
                   { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
                 ]}
               />
@@ -344,16 +347,30 @@ function LocationSection({
         <ListRow key={l.id} list={l} count={counts.perList.get(l.id) ?? 0} onDelete={onDeleteList} />
       ))}
 
+      {location === 'cloud' && cloudReady && sync.phase === 'error' && (
+        <button type="button" className="nav-empty nav-warning" onClick={() => openDialog({ kind: 'settings' })}>
+          Not saving to the cloud. Tap for details.
+        </button>
+      )}
+
       {empty && (
         <div className="nav-empty">
           {location === 'local'
             ? 'Create a list or folder with the + button.'
             : location === 'cloud'
-              ? CLOUD_READY
-                ? 'Create a cloud list with the + button, or move a list here.'
-                : 'Sign in to keep lists in the cloud and share them. Coming soon.'
-              : 'Lists other people share with you will show up here.'}
+              ? cloudReady
+                ? 'Create a cloud list with the + button, or move a list here (Edit list → Location).'
+                : auth.status === 'checking'
+                  ? 'Checking your sign-in…'
+                  : 'Sign in to keep lists in the cloud and use them on all your devices.'
+              : 'Lists other people share with you will show up here. Sharing is coming next.'}
         </div>
+      )}
+
+      {location === 'cloud' && !cloudReady && auth.status !== 'checking' && (
+        <button type="button" className="btn small nav-signin" onClick={() => openDialog({ kind: 'signin' })}>
+          Sign in
+        </button>
       )}
     </div>
   );

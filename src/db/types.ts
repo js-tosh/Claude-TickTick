@@ -267,3 +267,15 @@ export const LIST_COLORS = [
   '#f571b6',
   '#8d99ae',
 ] as const;
+
+/**
+ * Bookkeeping for cloud sync: one row per folder, list or task that is in the
+ * cloud, with the `updatedAt` it had when this device and the cloud last agreed.
+ * Comparing it with the current copies says what changed where, and a row
+ * whose item has vanished says it was deleted.
+ */
+export interface SyncShadow {
+  /** 'folders:<id>', 'lists:<id>' or 'tasks:<id>' */
+  key: string;
+  at: number;
+}

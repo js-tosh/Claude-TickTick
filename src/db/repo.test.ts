@@ -11,6 +11,8 @@ import {
   deleteTask,
   ensureInbox,
   renameTagEverywhere,
+  setFolderLocation,
+  setListLocation,
   setTaskDone,
   updateTask,
 } from './repo';
@@ -257,5 +259,43 @@ describe('tasks typed into the widget popup', () => {
     expect(allDay).toMatchObject({ dueTime: null, reminderMinutes: 0, reminderTime: '09:00' });
     const timed = await createTaskFromWidget({ ...base, id: 'w5', listId: inbox.id, title: 'Timed', dueDate: '2026-12-05', dueTime: '10:00', reminderMinutes: 0, reminderTime: '09:00' });
     expect(timed).toMatchObject({ dueTime: '10:00', reminderMinutes: 0, reminderTime: null });
+  });
+});
+
+describe('moving lists and folders between Local and Cloud', () => {
+  it('moves a list, and its tasks stay with it', async () => {
+    const list = await createList('Groceries');
+    const task = await createTask({ listId: list.id, title: 'Milk' });
+    await setListLocation(list.id, 'cloud');
+    expect((await db.lists.get(list.id))?.location).toBe('cloud');
+    expect((await db.tasks.get(task.id))?.listId).toBe(list.id);
+    await setListLocation(list.id, 'local');
+    expect((await db.lists.get(list.id))?.location).toBe('local');
+  });
+
+  it('takes a list out of a folder that stays behind, or into one in the new place', async () => {
+    const localFolder = await createFolder('Home');
+    const cloudFolder = await createFolder('Family', 'cloud');
+    const list = await createList('Chores', localFolder.id);
+    await setListLocation(list.id, 'cloud');
+    expect(await db.lists.get(list.id)).toMatchObject({ location: 'cloud', folderId: null });
+    await setListLocation(list.id, 'cloud', cloudFolder.id);
+    expect(await db.lists.get(list.id)).toMatchObject({ location: 'cloud', folderId: cloudFolder.id });
+  });
+
+  it('never moves the Inbox', async () => {
+    const inbox = await ensureInbox();
+    await setListLocation(inbox.id, 'cloud');
+    expect((await db.lists.get(inbox.id))?.location ?? 'local').toBe('local');
+  });
+
+  it('moves a folder with all its lists', async () => {
+    const folder = await createFolder('Trips');
+    const a = await createList('Peru', folder.id);
+    const b = await createList('Chile', folder.id);
+    await setFolderLocation(folder.id, 'cloud');
+    expect((await db.folders.get(folder.id))?.location).toBe('cloud');
+    expect((await db.lists.get(a.id))?.location).toBe('cloud');
+    expect((await db.lists.get(b.id))?.location).toBe('cloud');
   });
 });

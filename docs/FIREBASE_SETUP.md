@@ -62,3 +62,25 @@ Both are safe to share and to keep in the repository: they only say *which*
 project the app talks to. What protects the data is sign-in plus the database
 security rules (`firestore.rules`), which Claude will give you to paste into
 **Firestore Database → Rules** before cloud lists go live.
+
+## 7. Publish the security rules (needed before cloud lists can save)
+
+The database starts closed, so until this step the app can sign in but nothing
+is saved to the cloud (Settings shows "The cloud refused to save").
+
+1. **Build → Firestore Database → Rules** tab.
+2. Select everything in the editor and delete it.
+3. Paste the whole contents of [`firestore.rules`](../firestore.rules) from this repository.
+4. Click **Publish**.
+
+The rules say: you can read and change only the items whose owner is your own
+account. Nobody else can see them, including other signed-in people.
+
+## If something goes wrong
+
+| What you see | Fix |
+| --- | --- |
+| Google sign-in says it is "not set up for this build" (developer error) | Both fingerprints must be listed under Project settings → your Android app, and `google-services.json` must be downloaded **after** adding them (step 4). Send the new file. |
+| "The cloud refused to save" in Settings | Publish the rules (step 7). |
+| Web: "this web address is not allowed to sign in" | Authentication → Settings → Authorized domains → add the address the web app is served from. |
+| Email sign-in says the method is not turned on | Authentication → Sign-in method → enable Email/Password (step 2). |
