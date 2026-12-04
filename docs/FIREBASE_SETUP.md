@@ -34,12 +34,15 @@ Everything here is on the free **Spark** plan. No card is needed.
 3. **App nickname:** `Just Do-IT! Android`
 4. **Debug signing certificate SHA-1:**
    `6C:69:A7:40:EC:DE:C3:74:74:D3:3C:CD:67:F4:1A:39:D6:4F:8A:D3`
-5. **Register app** → **Download google-services.json** → then **Next** through the
-   remaining steps (the app is already set up for them) → **Continue to console**.
+5. **Register app**, then click **Next** through the remaining steps (the app is
+   already set up for them; don't download the file yet) → **Continue to console**.
 6. Add the second fingerprint: gear icon → **Project settings** → scroll to your
    Android app → **Add fingerprint** →
    `A6:CC:30:DA:B5:78:F5:DB:11:59:DF:AE:18:C4:BE:9A:FF:98:A8:F3:BF:2E:C6:F8:77:B5:13:65:50:24:D5:08`
    → Save.
+7. **Now** click **google-services.json** (same card) to download it. It must be
+   downloaded after both fingerprints are added, or Google sign-in on the phone
+   will fail with "developer error".
 
 These are the fingerprints of the key every APK from this repo is signed with;
 Google sign-in only works for apps signed with a registered key.
@@ -53,7 +56,7 @@ Google sign-in only works for apps signed with a registered key.
 ## 6. Send Claude these two things
 
 - The **`firebaseConfig`** block from step 5 (paste it in the chat).
-- The **`google-services.json`** file from step 4 (attach it, or paste its contents).
+- The **`google-services.json`** file from step 4.7 (attach it, or paste its contents).
 
 Both are safe to share and to keep in the repository: they only say *which*
 project the app talks to. What protects the data is sign-in plus the database
