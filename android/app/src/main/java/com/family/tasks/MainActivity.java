@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FocusAlarmPlugin.class);
+        registerPlugin(DeviceCalendarPlugin.class);
         super.onCreate(savedInstanceState);
         FocusAlarmPlugin.onLaunchIntent(getIntent());
         reserveLeftEdgeForSwipe();

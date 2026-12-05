@@ -19,6 +19,7 @@ import {
   SearchIcon,
   SettingsIcon,
   TagIcon,
+  CalendarIcon,
   TodayIcon,
   WeekIcon,
   WontDoIcon,
@@ -26,6 +27,7 @@ import {
 import { Menu } from './Menu';
 import { useAuth, useSyncStatus } from '../cloud';
 import { InvitationsCard, VerifyNotice } from './InvitationsCard';
+import { isNative } from '../lib/platform';
 
 interface Props {
   folders: Folder[];
@@ -196,6 +198,24 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
 
         <nav className="sidebar-scroll">
           <InvitationsCard />
+          {isNative && (
+            <div className="nav-group">
+              <button
+                type="button"
+                className="nav-item"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  openDialog({ kind: 'settings', screen: 'calendars' });
+                }}
+              >
+                <span className="nav-icon nav-icon-accent">
+                  <CalendarIcon />
+                </span>
+                <span className="nav-label">Subscribed calendars</span>
+                <ChevronIcon size={14} />
+              </button>
+            </div>
+          )}
           <div className="nav-group">
             <NavItem v={{ kind: 'inbox' }} icon={<InboxIcon />} label="Inbox" count={counts.inbox} />
             <NavItem v={{ kind: 'today' }} icon={<TodayIcon />} label="Today" count={counts.today} />

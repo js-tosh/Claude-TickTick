@@ -8,7 +8,10 @@ import { Modal } from '../Modal';
 import { AboutScreen } from '../settings/AboutScreen';
 import { AppearanceScreen } from '../settings/AppearanceScreen';
 import { BackupScreen } from '../settings/BackupScreen';
+import { CalendarsScreen } from '../settings/CalendarsScreen';
 import { NotificationsScreen } from '../settings/NotificationsScreen';
+import { effectiveCalendarIds, useCalendarState } from '../../state/calendarEvents';
+import { useSettings } from '../../state/settings';
 
 interface Props {
   stats: { folders: number; lists: number; tasks: number; habits: number; sessions: number };
@@ -29,6 +32,8 @@ const TITLES: Record<SettingsScreen, string> = {
 export function SettingsDialog({ stats, screen: first }: Props) {
   const { closeDialog, theme, palette } = useUI();
   const auth = useAuth();
+  const settings = useSettings();
+  const calendars = useCalendarState();
   const [screen, setScreen] = useState<SettingsScreen | null>(first ?? null);
 
   const themeLabel = theme === 'system' ? 'Follows your phone' : theme === 'light' ? 'Light' : 'Dark';
@@ -39,7 +44,14 @@ export function SettingsDialog({ stats, screen: first }: Props) {
     { id: 'account', icon: <UserIcon size={20} />, sub: accountSub, show: true },
     { id: 'appearance', icon: <PaletteIcon size={20} />, sub: `${themeLabel} · ${paletteLabel}`, show: true },
     { id: 'notifications', icon: <BellIcon size={20} />, sub: isNative ? 'Reminders, alarm sounds' : 'Completion sound', show: true },
-    { id: 'calendars', icon: <CalendarIcon size={20} />, sub: "Events from your phone's calendars", show: false },
+    {
+      id: 'calendars',
+      icon: <CalendarIcon size={20} />,
+      sub: settings.calendarEnabled
+        ? `${effectiveCalendarIds(settings, calendars.calendars).length} calendar${effectiveCalendarIds(settings, calendars.calendars).length === 1 ? '' : 's'} shown`
+        : "Show events from your phone's calendars",
+      show: isNative,
+    },
     { id: 'backup', icon: <DownloadIcon size={20} />, sub: 'Save, restore, delete', show: true },
     { id: 'about', icon: <InfoIcon size={20} />, sub: 'Where data lives, quick-add tips', show: true },
   ];
@@ -70,6 +82,7 @@ export function SettingsDialog({ stats, screen: first }: Props) {
       {screen === 'account' && <AccountSection />}
       {screen === 'appearance' && <AppearanceScreen />}
       {screen === 'notifications' && <NotificationsScreen />}
+      {screen === 'calendars' && <CalendarsScreen />}
       {screen === 'backup' && <BackupScreen stats={stats} />}
       {screen === 'about' && <AboutScreen />}
     </Modal>

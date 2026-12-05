@@ -4,6 +4,7 @@ import App from './App';
 import { UIProvider, applyTheme } from './state/ui';
 import { isNative, requestPersistentStorage } from './lib/platform';
 import { bootCloud } from './cloud';
+import { bootCalendars } from './state/calendarEvents';
 import './styles/global.css';
 
 // Apply the saved theme before first paint to avoid a flash.
@@ -24,6 +25,8 @@ if (!isNative) {
 
 // Pick the cloud sign-in back up if this device used it before (loads nothing otherwise).
 bootCloud();
+// Read the phone's calendar events if they were switched on (Android only).
+bootCalendars();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

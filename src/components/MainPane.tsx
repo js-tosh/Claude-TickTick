@@ -9,6 +9,7 @@ import { Menu, type MenuEntry } from './Menu';
 import { QuickAdd } from './QuickAdd';
 import { Fab, QuickAddSheet } from './QuickAddSheet';
 import { TaskList } from './TaskList';
+import { EventsBlock } from './calendar/Events';
 
 interface Props {
   tasks: Task[];
@@ -180,6 +181,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
           onClose={() => setSheetOpen(false)}
         />
       )}
+
+      {(view.kind === 'today' || view.kind === 'week') && <EventsBlock days={view.kind === 'today' ? 1 : 7} />}
 
       {data ? (
         <TaskList

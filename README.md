@@ -113,6 +113,31 @@ never leave the phone.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
   Sharing lists with other people, assigning tasks and "edited by" come next.
 
+## Won't Do
+
+For a task you decide not to do. Open it and tap the crossed box (or long-press
+tasks and choose **Won't do**). It leaves your lists, the calendar and the matrix,
+stops reminding you, and shows under **Won't Do** in the side panel; tap its
+crossed box there to put it back. A repeating task moves on to its next date,
+like completing it does. Won't-do tasks are not counted as done.
+
+## Events from your phone's calendars (Android)
+
+**Settings → Calendars** (or **Subscribed calendars** at the top of the side panel)
+shows events from the calendars on your phone: your Google calendars, subscribed
+ones such as holidays or someone else's, and any other account. Allow the
+"Calendar" permission, then tick the calendars to show.
+
+- Events appear read-only in the **Calendar** tab (month, week and day), and in
+  **Today** and **Next 7 Days** above your tasks. Tap one for details or to open it
+  in your calendar app.
+- Nothing is saved or uploaded: they are read from the phone each time, so they
+  are never shared with people you share lists with. They do not change tasks or
+  add reminders (your calendar app already notifies you).
+- A calendar only appears if it is synced to the phone: in the Google Calendar
+  app open Settings, pick the calendar and turn on Sync.
+- Not in the web version, which has no access to the phone's calendars.
+
 ## Sharing lists and folders
 
 Put a list or folder in **Cloud**, then **⋯ → Share…** (or the list's ⋯ menu at the

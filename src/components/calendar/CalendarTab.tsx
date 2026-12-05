@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import type { Folder, List, Task } from '../../db/types';
 import { useToday } from '../../hooks/useToday';
+import { eventTimeLabel, type DeviceEvent } from '../../lib/deviceCalendar';
+import { useDeviceEvents } from '../../state/calendarEvents';
+import { EventRows } from './Events';
 import { addMonths, keyParts, monthGrid, weekKeys } from '../../lib/calendar';
 import { formatDayHeading, parseKey } from '../../lib/dates';
 import { daysInMonth, shiftKey } from '../../lib/daynum';
@@ -89,6 +92,14 @@ export function CalendarTab({ tasks, lists, folders, inbox }: Props) {
   };
 
   const week = weekKeys(cursor);
+  // Events from the phone's calendars for the days on screen.
+  const monthDays = useMemo(() => {
+    const { year, month0 } = keyParts(cursor);
+    const g = monthGrid(year, month0);
+    return [g[0], g[g.length - 1]] as const;
+  }, [cursor]);
+  const [eventsFrom, eventsTo] = mode === 'month' ? monthDays : mode === 'week' ? ([week[0], week[6]] as const) : ([cursor, cursor] as const);
+  const events = useDeviceEvents(eventsFrom, eventsTo);
   const title =
     mode === 'month'
       ? format(parseKey(cursor), 'MMMM yyyy')
@@ -128,9 +139,9 @@ export function CalendarTab({ tasks, lists, folders, inbox }: Props) {
           placeholder={`Add a task on ${cursor === today ? 'today' : format(parseKey(cursor), 'EEE, MMM d')}…`}
         />
         <div className="calendar-body">
-          {mode === 'month' && <MonthView cursor={cursor} today={today} byDate={byDate} onPick={setCursor} {...rowProps} />}
-          {mode === 'week' && <WeekView days={week} cursor={cursor} today={today} byDate={byDate} onPick={setCursor} {...rowProps} />}
-          {mode === 'day' && <DayView date={cursor} today={today} items={byDate.get(cursor) ?? []} {...rowProps} />}
+          {mode === 'month' && <MonthView cursor={cursor} today={today} byDate={byDate} events={events} onPick={setCursor} {...rowProps} />}
+          {mode === 'week' && <WeekView days={week} cursor={cursor} today={today} byDate={byDate} events={events} onPick={setCursor} {...rowProps} />}
+          {mode === 'day' && <DayView date={cursor} today={today} items={byDate.get(cursor) ?? []} events={events.get(cursor) ?? []} {...rowProps} />}
         </div>
       </main>
       {selectedTaskId && <TaskDetail key={selectedTaskId} taskId={selectedTaskId} lists={lists} folders={folders} />}
@@ -154,7 +165,7 @@ interface RowProps {
 }
 
 function Agenda({ items, empty, listById, selectedTaskId, onSelect }: RowProps & { items: Task[]; empty: string }) {
-  if (!items.length) return <div className="section-empty">{empty}</div>;
+  if (!items.length) return empty ? <div className="section-empty">{empty}</div> : null;
   return (
     <>
       {items.map((t) => (
@@ -178,9 +189,10 @@ function MonthView({
   cursor,
   today,
   byDate,
+  events,
   onPick,
   ...rowProps
-}: RowProps & { cursor: string; today: string; byDate: Map<string, Task[]>; onPick: (k: string) => void }) {
+}: RowProps & { cursor: string; today: string; byDate: Map<string, Task[]>; events: Map<string, DeviceEvent[]>; onPick: (k: string) => void }) {
   const { year, month0 } = keyParts(cursor);
   const month = cursor.slice(0, 7);
   let grid = monthGrid(year, month0);
@@ -199,6 +211,7 @@ function MonthView({
         ))}
         {grid.map((k) => {
           const dayItems = byDate.get(k) ?? [];
+          const dayEvents = events.get(k) ?? [];
           const open = dayItems.filter((t) => t.status === 'open').length;
           const cls = [
             'month-cell',
@@ -214,17 +227,22 @@ function MonthView({
               type="button"
               className={cls}
               onClick={() => onPick(k)}
-              aria-label={`${format(parseKey(k), 'EEEE, MMMM d')}${open ? `, ${open} task${open === 1 ? '' : 's'}` : ''}`}
+              aria-label={`${format(parseKey(k), 'EEEE, MMMM d')}${open ? `, ${open} task${open === 1 ? '' : 's'}` : ''}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : ''}`}
               aria-pressed={k === cursor}
             >
               <span className="month-daynum">{Number(k.slice(8))}</span>
               <span className="month-items" aria-hidden="true">
-                {dayItems.slice(0, 2).map((t) => (
+                {dayEvents.slice(0, 2).map((e) => (
+                  <span key={`${e.eventId}:${e.start}`} className="month-chip event" style={{ ['--event-color' as string]: e.color }}>
+                    {e.title}
+                  </span>
+                ))}
+                {dayItems.slice(0, Math.max(0, 2 - dayEvents.length)).map((t) => (
                   <span key={t.id} className={`month-chip p${t.priority}${t.status === 'done' ? ' done' : ''}`}>
                     {t.title}
                   </span>
                 ))}
-                {dayItems.length > 2 && <span className="month-more">+{dayItems.length - 2}</span>}
+                {dayItems.length + dayEvents.length > 2 && <span className="month-more">+{dayItems.length + dayEvents.length - 2}</span>}
               </span>
             </button>
           );
@@ -235,7 +253,8 @@ function MonthView({
           {formatDayHeading(cursor)}
           {openCount > 0 && <span className="section-count">{openCount}</span>}
         </h3>
-        <Agenda items={items} empty="No tasks on this day." {...rowProps} />
+        <EventRows events={events.get(cursor) ?? []} dayKey={cursor} />
+        <Agenda items={items} empty={events.get(cursor)?.length ? '' : 'No tasks on this day.'} {...rowProps} />
       </section>
     </div>
   );
@@ -246,9 +265,10 @@ function WeekView({
   cursor,
   today,
   byDate,
+  events,
   onPick,
   ...rowProps
-}: RowProps & { days: string[]; cursor: string; today: string; byDate: Map<string, Task[]>; onPick: (k: string) => void }) {
+}: RowProps & { days: string[]; cursor: string; today: string; byDate: Map<string, Task[]>; events: Map<string, DeviceEvent[]>; onPick: (k: string) => void }) {
   return (
     <div className="calendar-scroll">
       <div className="week-strip" role="radiogroup" aria-label="Day of the week">
@@ -277,7 +297,8 @@ function WeekView({
               {formatDayHeading(k)}
             </button>
           </h3>
-          <Agenda items={byDate.get(k) ?? []} empty="Nothing planned." {...rowProps} />
+          <EventRows events={events.get(k) ?? []} dayKey={k} />
+          <Agenda items={byDate.get(k) ?? []} empty={events.get(k)?.length ? '' : 'Nothing planned.'} {...rowProps} />
         </section>
       ))}
     </div>
@@ -290,7 +311,7 @@ function hourLabel(h: number): string {
   return h < 12 ? `${h} AM` : `${h - 12} PM`;
 }
 
-function DayView({ date, today, items, ...rowProps }: RowProps & { date: string; today: string; items: Task[] }) {
+function DayView({ date, today, items, events, ...rowProps }: RowProps & { date: string; today: string; items: Task[]; events: DeviceEvent[] }) {
   const hoursRef = useRef<HTMLDivElement>(null);
   const allDay = items.filter((t) => !t.dueTime);
   const byHour = new Map<number, Task[]>();
@@ -301,9 +322,19 @@ function DayView({ date, today, items, ...rowProps }: RowProps & { date: string;
     if (arr) arr.push(t);
     else byHour.set(h, [t]);
   }
+  // Events from the phone's calendars: all-day ones (and the middle days of long ones) up top, the rest by the hour they start.
+  const allDayEvents = events.filter((e) => e.allDay || eventTimeLabel(e, date) === 'All day');
+  const eventsByHour = new Map<number, DeviceEvent[]>();
+  for (const e of events) {
+    if (allDayEvents.includes(e)) continue;
+    const startsToday = eventTimeLabel(e, date).startsWith('until') ? 0 : new Date(e.start).getHours();
+    const arr = eventsByHour.get(startsToday);
+    if (arr) arr.push(e);
+    else eventsByHour.set(startsToday, [e]);
+  }
   const nowHour = new Date().getHours();
   const isToday = date === today;
-  const firstTimed = items.find((t) => t.dueTime)?.dueTime;
+  const firstTimed = items.find((t) => t.dueTime)?.dueTime ?? (eventsByHour.size ? String(Math.min(...eventsByHour.keys())).padStart(2, '0') + ':00' : undefined);
 
   // Start the timeline near "now" on today, or at the first timed task / 8 AM.
   useEffect(() => {
@@ -318,13 +349,15 @@ function DayView({ date, today, items, ...rowProps }: RowProps & { date: string;
     <div className="day-view">
       <section className="agenda all-day">
         <h3 className="section-title">All day</h3>
-        <Agenda items={allDay} empty="No all-day tasks." {...rowProps} />
+        <EventRows events={allDayEvents} dayKey={date} />
+        <Agenda items={allDay} empty={allDayEvents.length ? '' : 'No all-day tasks.'} {...rowProps} />
       </section>
       <div className="hours" ref={hoursRef} aria-label="Timeline">
         {Array.from({ length: 24 }, (_, h) => (
           <div key={h} data-hour={h} className={`hour-row${isToday && h === nowHour ? ' now' : ''}`}>
             <div className="hour-label">{hourLabel(h)}</div>
             <div className="hour-items">
+              <EventRows events={eventsByHour.get(h) ?? []} dayKey={date} />
               {(byHour.get(h) ?? []).map((t) => (
                 <TaskRow
                   key={t.id}

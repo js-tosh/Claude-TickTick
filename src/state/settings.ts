@@ -14,10 +14,14 @@ export interface Settings {
   completeSound: boolean;
   /** Sound for task and habit reminders; null = the phone's notification sound. */
   reminderSound: AlarmSound | null;
+  /** Show events from the phone's calendars (Android app only). */
+  calendarEnabled: boolean;
+  /** The phone calendars to show, by id; null = the ones the phone's calendar app shows. */
+  calendarIds: number[] | null;
 }
 
 const KEY = 'tt.settings';
-const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true, reminderSound: null };
+const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true, reminderSound: null, calendarEnabled: false, calendarIds: null };
 
 function load(): Settings {
   try {
@@ -26,7 +30,15 @@ function load(): Settings {
     const v = JSON.parse(raw) as Partial<Settings>;
     const focusMin = (FOCUS_MIN_OPTIONS as readonly number[]).includes(v.focusMin ?? 0) ? (v.focusMin as FocusMinutes) : FOCUS_MIN;
     const sound = (s: AlarmSound | null | undefined) => (s && typeof s.uri === 'string' && typeof s.title === 'string' ? s : null);
-    return { focusMin, alarmSound: sound(v.alarmSound), completeSound: v.completeSound !== false, reminderSound: sound(v.reminderSound) };
+    const calendarIds = Array.isArray(v.calendarIds) && v.calendarIds.every((n) => typeof n === 'number') ? v.calendarIds : null;
+    return {
+      focusMin,
+      alarmSound: sound(v.alarmSound),
+      completeSound: v.completeSound !== false,
+      reminderSound: sound(v.reminderSound),
+      calendarEnabled: v.calendarEnabled === true,
+      calendarIds,
+    };
   } catch {
     return defaults;
   }
@@ -47,6 +59,10 @@ export function updateSettings(patch: Partial<Settings>): void {
     /* ignore */
   }
   for (const l of listeners) l();
+}
+
+export function subscribeSettings(l: () => void) {
+  return subscribe(l);
 }
 
 function subscribe(l: () => void) {

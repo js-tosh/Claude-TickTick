@@ -1,4 +1,5 @@
 import type { Location } from '../db/types';
+import type { DeviceEvent } from '../lib/deviceCalendar';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type View =
@@ -38,6 +39,7 @@ export type Dialog =
   | { kind: 'tag'; tag: string }
   | { kind: 'settings'; screen?: SettingsScreen }
   | { kind: 'signin' }
+  | { kind: 'event'; event: DeviceEvent; dayKey: string }
   | { kind: 'share'; target: 'list' | 'folder'; id: string }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;

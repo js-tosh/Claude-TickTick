@@ -212,6 +212,8 @@
     <!-- Lets the app ask Android not to hold back its alarms while it is closed
          (battery optimisation). Some phones otherwise drop reminders. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Shows events from the phone's calendars (Settings → Calendars). Only read, never sent anywhere. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Short buzz when a habit is checked in and when the timer rings in the foreground. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

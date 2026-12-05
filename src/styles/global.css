@@ -3723,3 +3723,87 @@ button.session-main:hover {
 .settings-fold > .settings-fold-body {
   padding: 12px;
 }
+
+/* ===========================================================================
+   Events from the phone's calendars (read-only)
+=========================================================================== */
+.event-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 16px;
+  text-align: left;
+}
+.event-row:hover {
+  background: var(--bg-hover);
+}
+.event-bar {
+  flex: none;
+  width: 4px;
+  border-radius: 2px;
+}
+.event-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.event-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.event-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.events-block {
+  margin-bottom: 8px;
+}
+.events-day {
+  padding: 8px 16px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.month-chip.event {
+  border-left: 3px solid var(--event-color, var(--accent));
+  background: var(--bg-hover);
+}
+.event-dialog-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.event-dialog-when {
+  margin: 0 0 10px;
+}
+
+/* Settings → Calendars */
+.calendar-account {
+  margin-bottom: 12px;
+}
+.calendar-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.calendar-choice input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.calendar-choice input:disabled + .list-dot {
+  opacity: 0.4;
+}
+.calendar-choice-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.nav-icon-accent {
+  color: var(--accent);
+}
+.switch-row + .settings-group {
+  margin-top: 16px;
+}

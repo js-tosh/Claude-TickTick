@@ -1,6 +1,7 @@
 import type { Folder, List } from '../../db/types';
 import { useUI } from '../../state/ui';
 import { ConfirmDialog } from './ConfirmDialog';
+import { EventDialog } from './EventDialog';
 import { FolderDialog } from './FolderDialog';
 import { ListDialog } from './ListDialog';
 import { MoveListsDialog, MoveTasksDialog } from './MoveDialog';
@@ -45,6 +46,8 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
       );
     case 'share':
       return <ShareDialog target={dialog.target} id={dialog.id} lists={lists} folders={folders} />;
+    case 'event':
+      return <EventDialog event={dialog.event} dayKey={dialog.dayKey} />;
     case 'signin':
       return <SignInDialog />;
     case 'confirm':
