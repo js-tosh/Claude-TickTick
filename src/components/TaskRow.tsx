@@ -3,7 +3,8 @@ import { formatDueLabel, formatTime, relativeBucket } from '../lib/dates';
 import { completeTask } from '../lib/complete';
 import { useLongPress } from '../lib/useLongPress';
 import { useUI } from '../state/ui';
-import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, RepeatIcon } from './Icons';
+import { setTaskWontDo } from '../db/repo';
+import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, RepeatIcon, WontDoIcon } from './Icons';
 
 interface Props {
   task: Task;
@@ -21,6 +22,7 @@ interface Props {
 
 export function TaskRow({ task, subtasks = [], list, showList, selected, expanded, onToggleExpand, onSelect, depth = 0, dueStyle = 'full' }: Props) {
   const done = task.status === 'done';
+  const wontDo = task.status === 'wontdo';
   const openSubs = subtasks.filter((s) => s.status === 'open').length;
   const bucket = task.dueDate ? relativeBucket(task.dueDate) : null;
   const { selection, startSelection, toggleSelected } = useUI();
@@ -31,7 +33,7 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
 
   return (
     <div
-      className={`task-row p${task.priority}${done ? ' done' : ''}${selected && !selecting ? ' selected' : ''}${picked ? ' picked' : ''}`}
+      className={`task-row p${task.priority}${done ? ' done' : ''}${wontDo ? ' wontdo' : ''}${selected && !selecting ? ' selected' : ''}${picked ? ' picked' : ''}`}
       style={depth ? { paddingLeft: `${depth * 28 + 12}px` } : undefined}
       onClick={activate}
       role="button"
@@ -69,6 +71,19 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
         <span className="note-badge" aria-label="Note">
           <NoteIcon size={16} />
         </span>
+      ) : wontDo ? (
+        <button
+          type="button"
+          className="wontdo-btn"
+          aria-label={`Put "${task.title}" back on the list`}
+          title="Won't do. Tap to put it back."
+          onClick={(e) => {
+            e.stopPropagation();
+            void setTaskWontDo(task.id, false);
+          }}
+        >
+          <WontDoIcon size={20} />
+        </button>
       ) : (
         <label className="checkbox-wrap" onClick={(e) => e.stopPropagation()}>
           <input

@@ -212,7 +212,7 @@ export function parseBackup(text: string): BackupFile {
       kind: t.kind === 'note' ? 'note' : 'task',
       title: str(t.title, 'Untitled task'),
       notes: str(t.notes, ''),
-      status: t.status === 'done' ? 'done' : 'open',
+      status: t.status === 'done' || t.status === 'wontdo' ? t.status : 'open',
       completedAt: typeof t.completedAt === 'number' ? t.completedAt : null,
       dueDate: isValidKey(t.dueDate as string) ? (t.dueDate as string) : null,
       dueTime: typeof t.dueTime === 'string' && /^\d{2}:\d{2}$/.test(t.dueTime) ? t.dueTime : null,

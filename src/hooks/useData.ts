@@ -197,6 +197,17 @@ export function computeView(
       const sections = [...groups.entries()].map(([key, ts]) => ({ key, title: key, tasks: ts }));
       return { sections, completed: [], total: all.length };
     }
+    case 'wontdo': {
+      const all = tasks.filter((t) => t.status === 'wontdo' && t.parentId === null).sort(byCompleted);
+      const groups = new Map<string, Task[]>();
+      for (const t of all) {
+        const key = todayKey(new Date(t.completedAt ?? t.updatedAt));
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(t);
+      }
+      const sections = [...groups.entries()].map(([key, ts]) => ({ key, title: key, tasks: ts }));
+      return { sections, completed: [], total: all.length };
+    }
     case 'tag': {
       const tagged = tasks.filter((t) => t.tags.includes(view.tag));
       const o = sortTasks(tagged.filter((t) => t.status === 'open'), sortBy);

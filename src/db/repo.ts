@@ -352,19 +352,42 @@ async function updateTaskUnchecked(id: string, patch: TaskPatch) {
  * occurrence as a fresh open task (subtasks are copied, reset to open).
  */
 export async function setTaskDone(id: string, done: boolean): Promise<void> {
+  await finishTask(id, done ? 'done' : 'open');
+}
+
+/**
+ * "Won't do": decide not to do a task, without pretending it was done. It leaves the
+ * lists (and its reminders stop) and shows under Won't Do; a repeating task moves on to
+ * its next date just as if it had been completed. `false` puts it back to open.
+ */
+export async function setTaskWontDo(id: string, wontDo: boolean): Promise<void> {
+  await finishTask(id, wontDo ? 'wontdo' : 'open');
+}
+
+/** Won't do, for several tasks at once (the ones in view-only lists are skipped). */
+export async function setTasksWontDo(ids: string[]): Promise<void> {
+  let skipped = false;
+  for (const id of ids) {
+    if (await isEditableTask(id)) await finishTask(id, 'wontdo');
+    else skipped = true;
+  }
+  if (skipped) throw new ReadOnlyError();
+}
+
+async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promise<void> {
   if (!(await isEditableTask(id))) throw new ReadOnlyError();
   await db.transaction('rw', db.tasks, async () => {
     const task = await db.tasks.get(id);
     if (!task || task.kind === 'note') return;
-    if (!done) {
+    if (status === 'open') {
       await db.tasks.update(id, { status: 'open', completedAt: null, updatedAt: now() });
       return;
     }
-    await db.tasks.update(id, { status: 'done', completedAt: now(), updatedAt: now() });
+    await db.tasks.update(id, { status, completedAt: now(), updatedAt: now() });
     void clearDeliveredTaskReminders(id);
-    // Completing a parent completes its open subtasks.
+    // Finishing a parent finishes its open subtasks the same way.
     await db.tasks.where('parentId').equals(id).filter((t) => t.status === 'open').modify({
-      status: 'done',
+      status,
       completedAt: now(),
       updatedAt: now(),
     });

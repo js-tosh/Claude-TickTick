@@ -3602,3 +3602,124 @@ button.session-main:hover {
 .verify-notice .btn-row {
   margin-top: 8px;
 }
+
+/* Won't do: struck through like a done task, with a crossed box instead of a tick. */
+.task-row.wontdo .task-title {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.task-row.wontdo .meta-chip {
+  color: var(--text-faint);
+}
+.wontdo-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-faint);
+  border-radius: 6px;
+}
+.wontdo-btn:hover {
+  color: var(--text-muted);
+  background: var(--bg-hover);
+}
+.wontdo-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 16px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.wontdo-banner .btn {
+  margin-left: auto;
+}
+
+/* ===========================================================================
+   Settings: a short menu, each row opening its own screen
+=========================================================================== */
+.modal-back {
+  margin: 0 4px 0 -8px;
+}
+.modal-header .modal-back + h2 {
+  margin-right: auto;
+}
+.settings-menu {
+  display: flex;
+  flex-direction: column;
+  margin: 4px -8px 8px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 8px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+.settings-row:hover {
+  background: var(--bg-hover);
+}
+.settings-row-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.settings-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.settings-row-title {
+  font-weight: 600;
+}
+.settings-row-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-row-chevron {
+  flex: none;
+  color: var(--text-faint);
+}
+.settings-group {
+  margin-bottom: 18px;
+}
+.settings-group > h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.settings-fold {
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.settings-fold > summary {
+  padding: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-fold[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.settings-fold > .settings-fold-body {
+  padding: 12px;
+}

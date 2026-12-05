@@ -6,7 +6,8 @@
  */
 export type Priority = 0 | 1 | 3 | 5;
 
-export type TaskStatus = 'open' | 'done';
+/** open; done (ticked off); wontdo (decided not to do it: neither open nor done). */
+export type TaskStatus = 'open' | 'done' | 'wontdo';
 
 /**
  * Where a folder or list lives. Local: only on this device. Cloud: in the

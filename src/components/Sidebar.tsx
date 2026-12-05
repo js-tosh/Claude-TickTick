@@ -21,6 +21,7 @@ import {
   TagIcon,
   TodayIcon,
   WeekIcon,
+  WontDoIcon,
 } from './Icons';
 import { Menu } from './Menu';
 import { useAuth, useSyncStatus } from '../cloud';
@@ -201,6 +202,7 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
             <NavItem v={{ kind: 'week' }} icon={<WeekIcon />} label="Next 7 Days" count={counts.week} />
             <NavItem v={{ kind: 'all' }} icon={<AllIcon />} label="All" count={counts.all} />
             <NavItem v={{ kind: 'completed' }} icon={<DoneIcon />} label="Completed" />
+            <NavItem v={{ kind: 'wontdo' }} icon={<WontDoIcon />} label="Won't Do" />
           </div>
 
           <LocationSection
@@ -266,7 +268,7 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
             <span className="nav-icon">
               <SettingsIcon />
             </span>
-            <span className="nav-label">Settings &amp; backup</span>
+            <span className="nav-label">Settings</span>
           </button>
         </div>
       </aside>
@@ -392,7 +394,7 @@ function LocationSection({
       ))}
 
       {location === 'cloud' && cloudReady && sync.phase === 'error' && (
-        <button type="button" className="nav-empty nav-warning" onClick={() => openDialog({ kind: 'settings' })}>
+        <button type="button" className="nav-empty nav-warning" onClick={() => openDialog({ kind: 'settings', screen: 'account' })}>
           Not saving to the cloud. Tap for details.
         </button>
       )}

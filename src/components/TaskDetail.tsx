@@ -5,14 +5,14 @@ import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types
 import { ALL_DAY_REMINDER_TIME, canEditList, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
 import { notificationPermission } from '../lib/notifications';
 import { isNative } from '../lib/platform';
-import { createTask, deleteTask, updateTask } from '../db/repo';
+import { createTask, deleteTask, setTaskWontDo, updateTask } from '../db/repo';
 import { completeTask } from '../lib/complete';
 import { useSubtasks, useTask } from '../hooks/useData';
 import { addDaysKey, todayKey } from '../lib/dates';
 import { useUI } from '../state/ui';
 import { BackgroundNotice } from './BackgroundNotice';
 import { PlacePicker } from './PlacePicker';
-import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon } from './Icons';
+import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, WontDoIcon } from './Icons';
 
 interface Props {
   taskId: string;
@@ -71,6 +71,17 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           <span className="crumb-static">{lists.find((l) => l.id === task.listId)?.name ?? ''}</span>
         )}
         <div className="detail-actions">
+          {!readOnly && !note && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void setTaskWontDo(task.id, task.status !== 'wontdo')}
+              aria-label={task.status === 'wontdo' ? 'Put back on the list' : "Won't do"}
+              title={task.status === 'wontdo' ? 'Put back on the list' : "Won't do"}
+            >
+              <WontDoIcon />
+            </button>
+          )}
           {!readOnly && (
             <button type="button" className="icon-btn danger" onClick={confirmDelete} aria-label="Delete task">
               <TrashIcon />
@@ -89,10 +100,24 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           </p>
         )}
         <fieldset className="detail-fieldset" disabled={readOnly}>
-        <div className={`detail-title-row p${task.priority}${task.status === 'done' ? ' done' : ''}`}>
+        {task.status === 'wontdo' && (
+          <div className="wontdo-banner" role="note">
+            <WontDoIcon size={16} /> Marked as won't do
+            {!readOnly && (
+              <button type="button" className="btn small" onClick={() => void setTaskWontDo(task.id, false)}>
+                Put back
+              </button>
+            )}
+          </div>
+        )}
+        <div className={`detail-title-row p${task.priority}${task.status === 'done' || task.status === 'wontdo' ? ' done' : ''}`}>
           {note ? (
             <span className="note-badge large" aria-label="Note">
               <NoteIcon size={20} />
+            </span>
+          ) : task.status === 'wontdo' ? (
+            <span className="wontdo-btn" aria-label="Won't do">
+              <WontDoIcon size={22} />
             </span>
           ) : (
             <label className="checkbox-wrap large">
@@ -449,7 +474,7 @@ function SubtaskEditor({ task, subtasks }: { task: Task; subtasks: Task[] }) {
   return (
     <div className="subtasks">
       {subtasks.map((s) => (
-        <div key={s.id} className={`subtask${s.status === 'done' ? ' done' : ''}`}>
+        <div key={s.id} className={`subtask${s.status !== 'open' ? ' done' : ''}`}>
           <label className="checkbox-wrap">
             <input
               type="checkbox"

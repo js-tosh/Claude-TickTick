@@ -7,6 +7,7 @@ export type View =
   | { kind: 'week' }
   | { kind: 'all' }
   | { kind: 'completed' }
+  | { kind: 'wontdo' }
   | { kind: 'list'; listId: string }
   | { kind: 'tag'; tag: string }
   | { kind: 'search'; query: string };
@@ -25,6 +26,9 @@ export const PALETTES: { id: Palette; label: string; swatch: string[] }[] = [
 
 const PALETTE_COLOR: Record<Palette, string> = { classic: '#4772fa', mellow: '#1b5e48' };
 
+/** The pages of Settings. */
+export type SettingsScreen = 'account' | 'appearance' | 'notifications' | 'calendars' | 'backup' | 'about';
+
 export type Dialog =
   | { kind: 'moveTasks'; ids: string[] }
   | { kind: 'moveLists'; ids: string[] }
@@ -32,7 +36,7 @@ export type Dialog =
   | { kind: 'folder'; folderId?: string; location?: Location }
   | { kind: 'list'; listId?: string; folderId?: string | null; location?: Location }
   | { kind: 'tag'; tag: string }
-  | { kind: 'settings' }
+  | { kind: 'settings'; screen?: SettingsScreen }
   | { kind: 'signin' }
   | { kind: 'share'; target: 'list' | 'folder'; id: string }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }

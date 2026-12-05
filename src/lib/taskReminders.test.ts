@@ -29,6 +29,11 @@ describe('reminderFireTime', () => {
 });
 
 describe('planTaskReminders', () => {
+  it("never reminds about a task marked won't do", () => {
+    expect(reminderFireTime(task({ status: 'wontdo' }))).toBeNull();
+    expect(planTaskReminders([task({ status: 'wontdo' }), task({})], NOW)).toHaveLength(4); // only the open one: reminder + 3 follow-ups
+  });
+
   it('keeps future reminders inside the horizon, soonest first, and skips subtasks', () => {
     const plan = planTaskReminders(
       [

@@ -51,6 +51,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         return 'All';
       case 'completed':
         return 'Completed';
+      case 'wontdo':
+        return "Won't Do";
       case 'list':
         return currentList?.name ?? 'List';
       case 'tag':
@@ -69,7 +71,7 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         ? { tags: [view.tag] }
         : undefined;
   const viewOnly = !!currentList && !canEditList(currentList);
-  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'search' && !viewOnly;
+  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'wontdo' && view.kind !== 'search' && !viewOnly;
 
   const emptyMessage = (() => {
     switch (view.kind) {
@@ -79,6 +81,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         return 'Nothing due in the next 7 days.';
       case 'completed':
         return 'Completed tasks will show up here.';
+      case 'wontdo':
+        return "Tasks you decide not to do show up here. Open a task and choose Won't do.";
       case 'search':
         return 'No tasks match your search.';
       case 'tag':
@@ -184,8 +188,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
           lists={lists}
           showList={!currentList}
           emptyMessage={emptyMessage}
-          showCompleted={showCompleted || view.kind === 'completed'}
-          headingStyle={view.kind === 'week' || view.kind === 'completed' ? 'date' : 'plain'}
+          showCompleted={showCompleted || view.kind === 'completed' || view.kind === 'wontdo'}
+          headingStyle={view.kind === 'week' || view.kind === 'completed' || view.kind === 'wontdo' ? 'date' : 'plain'}
         />
       ) : (
         <div className="empty">Loading…</div>

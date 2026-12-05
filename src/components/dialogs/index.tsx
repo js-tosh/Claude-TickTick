@@ -39,6 +39,7 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
     case 'settings':
       return (
         <SettingsDialog
+          screen={dialog.screen}
           stats={{ folders: folders.length, lists: lists.length, tasks: taskCount, habits: habitCount, sessions: sessionCount }}
         />
       );

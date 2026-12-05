@@ -68,7 +68,7 @@ export function CalendarTab({ tasks, lists, folders, inbox }: Props) {
   const byDate = useMemo(() => {
     const m = new Map<string, Task[]>();
     for (const t of tasks) {
-      if (t.parentId || !t.dueDate) continue;
+      if (t.parentId || !t.dueDate || t.status === 'wontdo') continue; // won't-do tasks are off the calendar
       const arr = m.get(t.dueDate);
       if (arr) arr.push(t);
       else m.set(t.dueDate, [t]);

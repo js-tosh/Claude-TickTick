@@ -1,20 +1,23 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useBackHandler } from '../lib/backStack';
-import { CloseIcon } from './Icons';
+import { ArrowLeftIcon, CloseIcon } from './Icons';
 
 interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** For a screen inside a dialog: Back (the arrow, Escape and Android back) goes up a level instead of closing. */
+  onBack?: () => void;
   wide?: boolean;
   className?: string;
 }
 
 /** Accessible modal built on the native <dialog> element. */
-export function Modal({ title, onClose, children, footer, wide, className }: Props) {
+export function Modal({ title, onClose, children, footer, onBack, wide, className }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  useBackHandler(true, onClose);
+  const leave = onBack ?? onClose;
+  useBackHandler(true, leave);
 
   useEffect(() => {
     const el = ref.current;
@@ -22,11 +25,11 @@ export function Modal({ title, onClose, children, footer, wide, className }: Pro
     if (!el.open) el.showModal();
     const onCancel = (e: Event) => {
       e.preventDefault();
-      onClose();
+      leave();
     };
     el.addEventListener('cancel', onCancel);
     return () => el.removeEventListener('cancel', onCancel);
-  }, [onClose]);
+  }, [leave]);
 
   return (
     <dialog
@@ -39,6 +42,11 @@ export function Modal({ title, onClose, children, footer, wide, className }: Pro
     >
       <div className="modal-body" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
+          {onBack && (
+            <button type="button" className="icon-btn modal-back" onClick={onBack} aria-label="Back">
+              <ArrowLeftIcon />
+            </button>
+          )}
           <h2>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <CloseIcon />

@@ -84,6 +84,30 @@ describe('computeView', () => {
   });
 });
 
+describe("won't do in views", () => {
+  const skipped = task({ id: 'skipped', status: 'wontdo', completedAt: new Date(2026, 8, 15, 9).getTime(), dueDate: '2026-09-16' });
+  const finished = task({ id: 'finished', status: 'done', completedAt: new Date(2026, 8, 15, 8).getTime() });
+  const all = [...tasks, skipped, finished];
+  const ids = (v: ReturnType<typeof computeView>) => v.sections.flatMap((s) => s.tasks.map((t) => t.id));
+
+  it('lists them under Won\'t Do only, newest first, not under Completed', () => {
+    const wont = computeView({ kind: 'wontdo' }, all, INBOX, 'manual', NOW);
+    expect(ids(wont)).toEqual(['skipped']);
+    expect(wont.total).toBe(1);
+    const completed = ids(computeView({ kind: 'completed' }, all, INBOX, 'manual', NOW));
+    expect(completed).toContain('finished');
+    expect(completed).not.toContain('skipped');
+  });
+
+  it('keeps them out of every other view, including the completed part of a list', () => {
+    for (const view of [{ kind: 'inbox' }, { kind: 'today' }, { kind: 'week' }, { kind: 'all' }] as const) {
+      const v = computeView(view, all, INBOX, 'manual', NOW);
+      expect(ids(v)).not.toContain('skipped');
+      expect(v.completed.map((t) => t.id)).not.toContain('skipped');
+    }
+  });
+});
+
 describe('sortTasks', () => {
   const open = tasks.filter((t) => t.status === 'open' && !t.parentId);
   it('sorts by due date with undated last', () => {

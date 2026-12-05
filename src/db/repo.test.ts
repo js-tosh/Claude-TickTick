@@ -14,6 +14,8 @@ import {
   setFolderLocation,
   setListLocation,
   setTaskDone,
+  setTaskWontDo,
+  setTasksWontDo,
   updateTask,
 } from './repo';
 import { exportCSV, exportJSON, importJSON, parseBackup } from './backup';
@@ -297,5 +299,70 @@ describe('moving lists and folders between Local and Cloud', () => {
     expect((await db.folders.get(folder.id))?.location).toBe('cloud');
     expect((await db.lists.get(a.id))?.location).toBe('cloud');
     expect((await db.lists.get(b.id))?.location).toBe('cloud');
+  });
+});
+
+describe("won't do", () => {
+  it('is neither open nor done, and can be put back', async () => {
+    const inbox = await ensureInbox();
+    const t = await createTask({ listId: inbox.id, title: 'Renew gym membership', dueDate: '2026-12-10', reminderMinutes: 0 });
+    await setTaskWontDo(t.id, true);
+    expect(await db.tasks.get(t.id)).toMatchObject({ status: 'wontdo' });
+    expect((await db.tasks.get(t.id))?.completedAt).toBeGreaterThan(0);
+    await setTaskWontDo(t.id, false);
+    expect(await db.tasks.get(t.id)).toMatchObject({ status: 'open', completedAt: null });
+  });
+
+  it('takes the open subtasks along, and ticking a won’t-do task puts it back to done', async () => {
+    const inbox = await ensureInbox();
+    const parent = await createTask({ listId: inbox.id, title: 'Plan trip' });
+    const sub = await createTask({ listId: inbox.id, parentId: parent.id, title: 'Book hotel' });
+    const doneSub = await createTask({ listId: inbox.id, parentId: parent.id, title: 'Pick dates' });
+    await setTaskDone(doneSub.id, true);
+    await setTaskWontDo(parent.id, true);
+    expect((await db.tasks.get(sub.id))?.status).toBe('wontdo');
+    expect((await db.tasks.get(doneSub.id))?.status).toBe('done'); // what was already done stays done
+    await setTaskDone(parent.id, true);
+    expect((await db.tasks.get(parent.id))?.status).toBe('done');
+  });
+
+  it('moves a repeating task on to its next date, like completing it does', async () => {
+    const inbox = await ensureInbox();
+    const t = await createTask({ listId: inbox.id, title: 'Water the plants', dueDate: todayKey(), repeat: 'weekly' });
+    await setTaskWontDo(t.id, true);
+    const all = await db.tasks.toArray();
+    expect(all.filter((x) => x.status === 'wontdo')).toHaveLength(1);
+    const next = all.find((x) => x.status === 'open');
+    expect(next).toMatchObject({ title: 'Water the plants', repeat: 'weekly' });
+    expect(next!.dueDate! > t.dueDate!).toBe(true);
+  });
+
+  it('leaves notes alone, and several tasks can be marked at once', async () => {
+    const inbox = await ensureInbox();
+    const note = await createTask({ listId: inbox.id, title: 'Ideas', kind: 'note' });
+    const a = await createTask({ listId: inbox.id, title: 'A' });
+    const b = await createTask({ listId: inbox.id, title: 'B' });
+    await setTaskWontDo(note.id, true);
+    expect((await db.tasks.get(note.id))?.status).toBe('open');
+    await setTasksWontDo([a.id, b.id]);
+    expect((await db.tasks.get(a.id))?.status).toBe('wontdo');
+    expect((await db.tasks.get(b.id))?.status).toBe('wontdo');
+  });
+
+  it('is refused in a list shared to view only', async () => {
+    const list = await createList('Theirs', null, null, 'shared');
+    await db.lists.update(list.id, { access: 'view' });
+    await db.tasks.add({ id: 'vt', listId: list.id, parentId: null, kind: 'task', title: 'x', notes: '', status: 'open', completedAt: null, dueDate: null, dueTime: null, priority: 0, tags: [], repeat: 'none', sortOrder: 0, createdAt: 1, updatedAt: 1 });
+    await expect(setTaskWontDo('vt', true)).rejects.toThrow(/view only/);
+  });
+
+  it('survives a backup and restore', async () => {
+    const inbox = await ensureInbox();
+    const t = await createTask({ listId: inbox.id, title: 'Skip it' });
+    await setTaskWontDo(t.id, true);
+    const text = await exportJSON();
+    await clearAll();
+    await importJSON(text, 'replace');
+    expect((await db.tasks.get(t.id))?.status).toBe('wontdo');
   });
 });

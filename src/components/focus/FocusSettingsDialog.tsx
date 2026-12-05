@@ -38,7 +38,7 @@ export function FocusSettingsDialog({ onClose, timerRunning }: { onClose: () => 
             <FocusSoundSetting startOpen />
             <p className="muted small">
               The alarm plays at the phone's alarm volume, so it rings even when notifications are quiet. Each time it goes off it rings 3 times, then
-              again every 5 minutes until you continue. Reminder sounds are in Settings &amp; backup → Sounds.
+              again every 5 minutes until you continue. Reminder sounds are in Settings → Notifications &amp; sounds.
             </p>
             <BackgroundNotice />
           </>

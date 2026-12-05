@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { deleteLists, deleteTasks } from '../db/repo';
+import { deleteLists, deleteTasks, setTasksWontDo } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
 import { useUI } from '../state/ui';
-import { CloseIcon, MoveIcon, TrashIcon } from './Icons';
+import { CloseIcon, MoveIcon, TrashIcon, WontDoIcon } from './Icons';
 
 /** The bar at the bottom while tasks or lists are picked by long press. */
 export function SelectionBar() {
@@ -45,10 +45,25 @@ export function SelectionBar() {
       <button type="button" className="icon-btn" onClick={clearSelection} aria-label="Cancel selection">
         <CloseIcon />
       </button>
-      <span className="selection-count">{label}</span>
+      {/* The number only: the full wording is on the bar for screen readers, and there is no room for it beside three buttons. */}
+      <span className="selection-count" aria-hidden="true">
+        {n}
+      </span>
       <button type="button" className="btn" onClick={() => openDialog({ kind: selection.kind === 'tasks' ? 'moveTasks' : 'moveLists', ids: selection.ids })}>
-        <MoveIcon size={16} /> Move to…
+        <MoveIcon size={16} /> Move
       </button>
+      {selection.kind === 'tasks' && (
+        <button
+          type="button"
+          className="btn"
+          onClick={async () => {
+            await setTasksWontDo(selection.ids);
+            clearSelection();
+          }}
+        >
+          <WontDoIcon size={16} /> Won't do
+        </button>
+      )}
       <button type="button" className="btn danger" onClick={confirmDelete}>
         <TrashIcon size={16} /> Delete
       </button>
