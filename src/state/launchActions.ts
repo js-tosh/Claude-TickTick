@@ -7,10 +7,13 @@ import { useEffect } from 'react';
 import { db } from '../db/db';
 import { FocusAlarm, type LaunchAction } from '../lib/focusAlarmPlugin';
 import { isNative } from '../lib/platform';
+import { isEventId } from '../lib/eventReminders';
+import { openEventFromId } from './eventReminders';
 import { getFocusSnapshot, startFocus } from './focusTimer';
-import type { Tab } from './ui';
+import { useUI, type Tab } from './ui';
 
 export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: string | null) => void) {
+  const { openDialog } = useUI();
   useEffect(() => {
     if (!isNative) return;
     let off: (() => void) | null = null;
@@ -19,7 +22,10 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
     const run = async (a: LaunchAction) => {
       switch (a.action) {
         case 'openTask':
-          if (a.taskId && (await db.tasks.get(a.taskId))) {
+          if (a.taskId && isEventId(a.taskId)) {
+            // The reminder of a calendar event: show the event.
+            await openEventFromId(a.taskId, openDialog);
+          } else if (a.taskId && (await db.tasks.get(a.taskId))) {
             setTab('tasks');
             selectTask(a.taskId);
           } else {
@@ -72,5 +78,5 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
       cancelled = true;
       off?.();
     };
-  }, [setTab, selectTask]);
+  }, [setTab, selectTask, openDialog]);
 }

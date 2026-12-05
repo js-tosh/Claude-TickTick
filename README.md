@@ -132,8 +132,16 @@ ones such as holidays or someone else's, and any other account. Allow the
   **Today** and **Next 7 Days** above your tasks. Tap one for details or to open it
   in your calendar app.
 - Nothing is saved or uploaded: they are read from the phone each time, so they
-  are never shared with people you share lists with. They do not change tasks or
-  add reminders (your calendar app already notifies you).
+  are never shared with people you share lists with. They do not change tasks.
+- **Remind me**: reminders are never automatic. Tap an event and choose when to
+  be reminded (at the start, 5 to 30 minutes, 1 hour or 1 day before; for an
+  all-day event, that morning or the morning before at 9:00). The app rings it
+  like a task reminder, even when closed, with the same sound and a Snooze
+  button, and tapping the notification opens the event. A bell marks events with
+  a reminder. For a repeating event choose **Just this one** or **Every one**.
+  Reminders follow an event that is moved, stop when it is deleted, and are kept
+  only on this phone. Your calendar app may remind you as well; this one is the
+  app's own. Reminders are planned a week ahead, each time the app opens.
 - A calendar only appears if it is synced to the phone: in the Google Calendar
   app open Settings, pick the calendar and turn on Sync.
 - Not in the web version, which has no access to the phone's calendars.

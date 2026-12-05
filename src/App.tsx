@@ -27,6 +27,8 @@ import {
 import { setTaskDone, snoozeTask } from './db/repo';
 import { confirmFocusPhase, skipFocusBreak } from './state/focusTimer';
 import { applyQueuedActions, checkInHabit } from './state/queuedActions';
+import { openEventFromId, snoozeEventReminder, useEventReminderTasks } from './state/eventReminders';
+import { isEventId } from './lib/eventReminders';
 import { isNative } from './lib/platform';
 import { useUI, type Dialog, type Theme } from './state/ui';
 import { Sidebar } from './components/Sidebar';
@@ -133,8 +135,11 @@ function TasksTab({ folders, lists, inbox, tasks }: { folders: Folder[]; lists: 
 }
 
 /** Keeps task reminder notifications in step with the tasks (Android only). */
-function TaskReminderSync({ tasks }: { tasks: Task[] }) {
+function TaskReminderSync({ tasks: taskList }: { tasks: Task[] }) {
   const today = useToday();
+  // Reminders set by hand on events from the phone's calendar are scheduled along with the tasks' own.
+  const eventTasks = useEventReminderTasks();
+  const tasks = useMemo(() => (eventTasks.length ? [...taskList, ...eventTasks] : taskList), [taskList, eventTasks]);
   const resumes = useResumeCount();
   // A new reminder sound means a new channel: everything is scheduled again on it.
   const sound = useSettings().reminderSound?.uri ?? '';
@@ -221,6 +226,16 @@ function useNotificationTaps(
       } else if (kind === 'habit') {
         setTab('habits');
         if (actionId === HABIT_CHECK_IN_ACTION_ID && habitId && date) void checkInHabit(habitId, date);
+      } else if (kind === 'task' && taskId && isEventId(taskId)) {
+        // A reminder on a calendar event: Snooze, or a tap that opens the event.
+        void (async () => {
+          if (actionId === TASK_SNOOZE_ACTION_ID) {
+            await snoozeEventReminder(taskId, Date.now() + SNOOZE_MIN * 60_000);
+            showToast(`Reminder snoozed ${SNOOZE_MIN} min`);
+          } else {
+            await openEventFromId(taskId, openDialog);
+          }
+        })();
       } else if (kind === 'task' && taskId) {
         void (async () => {
           const task = await db.tasks.get(taskId);

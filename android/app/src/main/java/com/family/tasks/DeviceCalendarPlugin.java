@@ -40,6 +40,10 @@ public class DeviceCalendarPlugin extends Plugin {
         return getContext().checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private static boolean isEmpty(String s) {
+        return s == null || s.isEmpty();
+    }
+
     private static String hex(int color) {
         return String.format("#%06X", 0xFFFFFF & color);
     }
@@ -147,6 +151,8 @@ public class DeviceCalendarPlugin extends Plugin {
                 CalendarContract.Instances.DISPLAY_COLOR,
                 CalendarContract.Instances.SELF_ATTENDEE_STATUS,
                 CalendarContract.Instances.STATUS,
+                CalendarContract.Instances.RRULE,
+                CalendarContract.Instances.RDATE,
             };
             String selection = only.length() == 0 ? null : CalendarContract.Instances.CALENDAR_ID + " IN (" + only + ")";
             ContentResolver cr = getContext().getContentResolver();
@@ -164,6 +170,8 @@ public class DeviceCalendarPlugin extends Plugin {
                 o.put("location", c.getString(5) == null ? "" : c.getString(5));
                 o.put("calendarId", c.getLong(6));
                 o.put("color", hex(c.getInt(7)));
+                // One of a series (a repeating event), so a reminder can be for "this one" or "every one".
+                o.put("recurring", !isEmpty(c.getString(10)) || !isEmpty(c.getString(11)));
                 out.put(o);
             }
             JSObject result = new JSObject();

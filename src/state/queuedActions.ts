@@ -11,6 +11,8 @@ import { goalAmount } from '../lib/habitStats';
 import { FocusAlarm, type QueuedAction } from '../lib/focusAlarmPlugin';
 import { clearDeliveredHabitReminders, HABIT_CHECK_IN_ACTION_ID, TASK_DONE_ACTION_ID, TASK_SNOOZE_ACTION_ID } from '../lib/notifications';
 import { isNative } from '../lib/platform';
+import { isEventId } from '../lib/eventReminders';
+import { snoozeEventReminder } from './eventReminders';
 import { applyFocusButtonPresses } from './focusTimer';
 
 let running: Promise<void> | null = null;
@@ -45,6 +47,9 @@ async function drain(): Promise<boolean> {
           await setTaskDone(task.id, true);
           changedTasks = true;
         }
+      } else if (a.kind === 'task' && a.actionId === TASK_SNOOZE_ACTION_ID && a.taskId && a.until && isEventId(a.taskId)) {
+        // Snoozed from the notification of a calendar event's reminder: remember until when (it re-plans itself).
+        await snoozeEventReminder(a.taskId, a.until);
       } else if (a.kind === 'task' && a.actionId === TASK_SNOOZE_ACTION_ID && a.taskId && a.until) {
         // Snoozed from the notification: remember until when, so the reminder is planned for then.
         const task = await db.tasks.get(a.taskId);

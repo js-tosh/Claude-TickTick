@@ -3807,3 +3807,11 @@ button.session-main:hover {
 .switch-row + .settings-group {
   margin-top: 16px;
 }
+.event-bell {
+  margin-left: 6px;
+  vertical-align: -1px;
+  color: var(--accent);
+}
+.event-reminder .segmented {
+  margin: 6px 0 2px;
+}

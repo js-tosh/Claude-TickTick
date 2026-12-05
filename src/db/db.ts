@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { FocusSession, Folder, Habit, HabitLog, List, SyncShadow, Task } from './types';
+import type { EventReminder } from '../lib/eventReminders';
 
 /**
  * Local database. Everything lives in the browser's / WebView's IndexedDB,
@@ -14,6 +15,8 @@ export class TasksDB extends Dexie {
   focusSessions!: EntityTable<FocusSession, 'id'>;
   /** What the cloud copy of each item looked like when it was last in sync (src/cloud/sync.ts). */
   syncShadow!: EntityTable<SyncShadow, 'key'>;
+  /** Reminders set by hand on events from the phone's calendars. Only on this device. */
+  eventReminders!: EntityTable<EventReminder, 'key'>;
 
   constructor(name = 'ticktick-clone') {
     super(name);
@@ -31,6 +34,10 @@ export class TasksDB extends Dexie {
     // Version 3 adds the cloud sync bookkeeping, again without touching existing data.
     this.version(3).stores({
       syncShadow: 'key',
+    });
+    // Version 4: reminders on calendar events.
+    this.version(4).stores({
+      eventReminders: 'key, eventId',
     });
   }
 }

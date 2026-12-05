@@ -31,6 +31,8 @@ export interface DeviceEvent {
   allDay: boolean;
   location: string;
   color: string;
+  /** One of a series (a repeating event). */
+  recurring?: boolean;
 }
 
 export type CalendarPermission = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
