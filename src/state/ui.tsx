@@ -42,6 +42,7 @@ export type Dialog =
   | { kind: 'event'; event: DeviceEvent; dayKey: string }
   | { kind: 'share'; target: 'list' | 'folder'; id: string }
   | { kind: 'attachment'; id: string }
+  | { kind: 'ink'; taskId: string; attachmentId?: string; toText?: boolean }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;
 

@@ -5,7 +5,7 @@ import { isNote, type Task } from '../db/types';
 
 /** A task's notes, or a note's text: grows with what is typed and saves itself. */
 export function NotesEditor({ task, placeholder = 'Add notes…', minHeight = 72 }: { task: Task; placeholder?: string; minHeight?: number }) {
-  const { value, setValue, flush } = useDraft(task.notes, (v) => void updateTask(task.id, { notes: v }));
+  const { value, setValue, flush } = useDraft(task.notes, (v) => void updateTask(task.id, { notes: v }), 600, { follow: true });
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;

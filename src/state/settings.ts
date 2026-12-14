@@ -22,6 +22,18 @@ export interface Settings {
   widgetOpacity: number;
   /** Home-screen widgets: light or dark, or the same as the app. */
   widgetTheme: WidgetTheme;
+  /** The language handwriting is read in when turned into text. */
+  inkLanguage: InkLanguage;
+}
+
+export type InkLanguage = 'en' | 'es';
+
+function phoneInkLanguage(): InkLanguage {
+  try {
+    return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en';
+  } catch {
+    return 'en';
+  }
 }
 
 export type WidgetTheme = 'app' | 'light' | 'dark';
@@ -47,6 +59,7 @@ const defaults: Settings = {
   calendarIds: null,
   widgetOpacity: 100,
   widgetTheme: 'app',
+  inkLanguage: phoneInkLanguage(),
 };
 
 function load(): Settings {
@@ -66,6 +79,7 @@ function load(): Settings {
       calendarIds,
       widgetOpacity: clampOpacity(v.widgetOpacity),
       widgetTheme: WIDGET_THEMES.some((t) => t.id === v.widgetTheme) ? (v.widgetTheme as WidgetTheme) : 'app',
+      inkLanguage: v.inkLanguage === 'en' || v.inkLanguage === 'es' ? v.inkLanguage : phoneInkLanguage(),
     };
   } catch {
     return defaults;

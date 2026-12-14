@@ -8,7 +8,8 @@ import { isNative } from '../lib/platform';
 import { useAttachment, useAttachments, useObjectUrl } from '../hooks/useAttachments';
 import { useUI } from '../state/ui';
 import { Modal } from './Modal';
-import { CameraIcon, CloseIcon, FileIcon, ImageIcon, OpenExternalIcon, PaperclipIcon, ShareIcon, TrashIcon } from './Icons';
+import { CameraIcon, CloseIcon, FileIcon, HandwritingIcon, ImageIcon, OpenExternalIcon, PaperclipIcon, PencilIcon, ShareIcon, TextIcon, TrashIcon } from './Icons';
+import { canReadHandwriting } from '../lib/handwriting';
 
 /**
  * The hidden file inputs behind "Photo", "Camera" and "File", and the work of
@@ -73,12 +74,16 @@ export function useAttachPicker(taskId: string) {
   };
 }
 
-/** Photo / Camera / File buttons. */
+/** Write by hand / Photo / Camera / File buttons. */
 export function AttachButtons({ taskId }: { taskId: string }) {
   const picker = useAttachPicker(taskId);
+  const { openDialog } = useUI();
   return (
     <div className="attach-buttons">
       {picker.inputs}
+      <button type="button" className="chip" onClick={() => openDialog({ kind: 'ink', taskId })}>
+        <HandwritingIcon size={15} /> Write by hand
+      </button>
       <button type="button" className="chip" onClick={picker.pickPhotos} disabled={picker.busy}>
         <ImageIcon size={15} /> Photo
       </button>
@@ -121,7 +126,7 @@ function AttachmentTile({ att, readOnly }: { att: Attachment; readOnly?: boolean
       onConfirm: () => deleteAttachment(att.id),
     });
   return (
-    <div className={`attachment-tile${image ? ' image' : ''}`}>
+    <div className={`attachment-tile${image ? ' image' : ''}${att.ink ? ' ink' : ''}`}>
       <button type="button" className="attachment-open" onClick={() => openDialog({ kind: 'attachment', id: att.id })} aria-label={`Open ${att.name}`}>
         {image ? (
           url ? <img src={url} alt="" draggable={false} /> : <span className="attachment-placeholder" />
@@ -133,6 +138,11 @@ function AttachmentTile({ att, readOnly }: { att: Attachment; readOnly?: boolean
           </span>
         )}
       </button>
+      {att.ink && (
+        <span className="attachment-ink-badge" aria-hidden="true">
+          <HandwritingIcon size={13} />
+        </span>
+      )}
       {!readOnly && (
         <button type="button" className="attachment-remove" onClick={remove} aria-label={`Remove ${att.name}`}>
           <CloseIcon size={12} />
@@ -161,12 +171,14 @@ export function AttachmentsField({ taskId, list, readOnly }: { taskId: string; l
 
 /** Full-size view of one attachment, with Open in another app, Share and Remove. */
 export function AttachmentViewer({ id, readOnly }: { id: string; readOnly?: boolean }) {
-  const { closeDialog, showToast } = useUI();
+  const { closeDialog, openDialog } = useUI();
   const att = useAttachment(id);
   const image = !!att && canPreview(att.type);
   const url = useObjectUrl(image ? att : null);
   const [zoomed, setZoomed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Shown in the viewer: a toast would be hidden behind it.
+  const [problem, setProblem] = useState<string | null>(null);
 
   if (att === undefined) return null;
   if (att === null) {
@@ -181,11 +193,31 @@ export function AttachmentViewer({ id, readOnly }: { id: string; readOnly?: bool
     try {
       await fn(att);
     } catch {
-      showToast("Couldn't hand the file to another app.");
+      setProblem("Couldn't hand the file to another app.");
     }
   };
 
-  let footer: ReactNode = (
+  const ink = !!att.ink && !readOnly;
+  let footer: ReactNode = ink ? (
+    <>
+      <button type="button" className="btn" onClick={() => openDialog({ kind: 'ink', taskId: att.taskId, attachmentId: att.id })}>
+        <PencilIcon size={16} /> Edit
+      </button>
+      {canReadHandwriting && (
+        <button type="button" className="btn" onClick={() => openDialog({ kind: 'ink', taskId: att.taskId, attachmentId: att.id, toText: true })}>
+          <TextIcon size={16} /> To text
+        </button>
+      )}
+      {isNative && (
+        <button type="button" className="btn" onClick={() => void run(shareAttachment)}>
+          <ShareIcon size={16} /> Share
+        </button>
+      )}
+      <button type="button" className="btn danger-text" onClick={() => setConfirming(true)} aria-label="Remove" title="Remove">
+        <TrashIcon size={16} />
+      </button>
+    </>
+  ) : (
     <>
       <button type="button" className="btn" onClick={() => void run(openElsewhere)}>
         <OpenExternalIcon size={16} /> {isNative ? 'Open with…' : 'Download'}
@@ -248,6 +280,7 @@ export function AttachmentViewer({ id, readOnly }: { id: string; readOnly?: bool
           <p className="muted small">{isNative ? 'Open it with one of the apps on your phone.' : 'Download it to open it.'}</p>
         </div>
       )}
+      {problem && <p className="viewer-problem">{problem}</p>}
       <p className="muted small viewer-meta">
         Added {new Date(att.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
         {att.width && att.height ? ` · ${att.width}×${att.height}` : ''} · {formatSize(att.size)}

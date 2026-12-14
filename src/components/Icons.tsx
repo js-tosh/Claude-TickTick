@@ -401,3 +401,53 @@ export const SlidersIcon = (p: P) => (
     <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
   </svg>
 );
+export const HandwritingIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M17 3l4 4L9 19l-5 1 1-5z" />
+    <path d="M3 21c2-1.5 3.5-1.5 5 0s3 1.5 5 0" />
+  </svg>
+);
+export const PenIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 19l7-7 3 3-7 7z" />
+    <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18z" />
+    <path d="M2 2l7.6 7.6" />
+    <circle cx="11" cy="11" r="2" />
+  </svg>
+);
+export const HighlighterIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 11l-6 6v3h9l3-3" />
+    <path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+  </svg>
+);
+export const EraserIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 21l-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 19" />
+    <path d="M22 21H7M5 11l9 9" />
+  </svg>
+);
+export const UndoIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </svg>
+);
+export const RedoIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M15 14l5-5-5-5" />
+    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+  </svg>
+);
+export const LinesIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M7 9h10M7 13h10M7 17h6" />
+  </svg>
+);
+export const TextIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 20l5-14 5 14M5.8 15h6.4" />
+    <path d="M20 20v-5.5a2.5 2.5 0 0 0-4.6-1.3M20 17.5c-.5 1.6-1.6 2.5-3 2.5a2 2 0 0 1 0-4h3" />
+  </svg>
+);

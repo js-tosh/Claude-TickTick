@@ -1,3 +1,4 @@
+import type { InkDoc } from '../lib/ink';
 /**
  * Priority levels: 0 low (the default), 1 medium, 3 high, 5 urgent. The
  * numbers are stored, so they are kept apart to allow new levels later.
@@ -280,6 +281,8 @@ export interface Attachment {
   /** Pixel size, for images. */
   width?: number;
   height?: number;
+  /** A handwritten page: its strokes, so it can be edited again and read as text. `data` is its picture. */
+  ink?: InkDoc;
   createdAt: number;
 }
 

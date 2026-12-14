@@ -141,6 +141,25 @@ paperclip.
 - Backups include them unless you untick **Include photos and files**.
 - A repeating task's attachments move on to its next date when it is done.
 
+## Handwriting
+
+Tap **Write by hand** (under a task's notes, or in the new task form) for a page
+to write or draw on with a finger or a stylus such as the S Pen.
+
+- **Pen** in four colours and three sizes; with a stylus the line follows how
+  hard you press. **Highlighter**, **Eraser** (touch a line to remove it; a
+  stylus's eraser button works too), **Undo** / **Redo**, and lined or plain paper.
+- Once a stylus touches the page, fingers stop drawing so your hand can rest on
+  the screen; **Fingers draw** turns them back on.
+- **Save** puts the page under the notes like a photo. Tap it to **Edit** it
+  again, share it, or turn it into text.
+- **To text** (Android app): reads the page with Google's handwriting
+  recognition, on the phone, in **English** or **Español**. The first time for
+  each language it downloads a language pack of about 20 MB (needs the
+  internet once); after that it works offline. Correct the text if needed, then
+  **Add to notes** (keeping the handwritten page or not) or **Copy**.
+- The recognizer makes the Android app bigger: about 27 MB instead of 6 MB.
+
 ## Events from your phone's calendars (Android)
 
 **Settings → Calendars** (or **Subscribed calendars** at the top of the side panel)

@@ -6,6 +6,7 @@ import { db } from './db';
 import type { Attachment, BackupAttachment } from './types';
 import { newId } from '../lib/ids';
 import { base64ToBuffer, bufferToBase64, type PreparedFile } from '../lib/attachments';
+import { isInkDoc } from '../lib/ink';
 
 export async function addAttachments(taskId: string, files: PreparedFile[]): Promise<Attachment[]> {
   const createdAt = Date.now();
@@ -17,11 +18,22 @@ export async function addAttachments(taskId: string, files: PreparedFile[]): Pro
     size: f.data.byteLength,
     data: f.data,
     ...(f.width && f.height ? { width: f.width, height: f.height } : {}),
+    ...(f.ink ? { ink: f.ink } : {}),
     // Keep the order they were picked in.
     createdAt: createdAt + i,
   }));
   await db.attachments.bulkAdd(rows);
   return rows;
+}
+
+/** Replace a handwritten page's picture and strokes after it was edited. */
+export async function updateAttachment(id: string, f: Pick<PreparedFile, 'data' | 'width' | 'height' | 'ink'>): Promise<void> {
+  await db.attachments.update(id, {
+    data: f.data,
+    size: f.data.byteLength,
+    ...(f.width && f.height ? { width: f.width, height: f.height } : {}),
+    ...(f.ink ? { ink: f.ink } : {}),
+  });
 }
 
 export async function deleteAttachment(id: string): Promise<void> {
@@ -66,7 +78,7 @@ export function toBackup(a: Attachment): BackupAttachment {
 
 /** Validate one attachment from a backup file; null if it is unusable. */
 export function fromBackup(raw: Record<string, unknown>): Attachment | null {
-  const { id, taskId, name, type, data, createdAt, width, height } = raw;
+  const { id, taskId, name, type, data, createdAt, width, height, ink } = raw;
   if (typeof id !== 'string' || !id || typeof taskId !== 'string' || !taskId || typeof data !== 'string') return null;
   let buf: ArrayBuffer;
   try {
@@ -83,6 +95,7 @@ export function fromBackup(raw: Record<string, unknown>): Attachment | null {
     size: buf.byteLength,
     data: buf,
     ...dim,
+    ...(isInkDoc(ink) ? { ink } : {}),
     createdAt: typeof createdAt === 'number' && Number.isFinite(createdAt) ? createdAt : Date.now(),
   };
 }

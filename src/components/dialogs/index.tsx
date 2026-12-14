@@ -1,6 +1,7 @@
 import type { Folder, List } from '../../db/types';
 import { useUI } from '../../state/ui';
 import { AttachmentViewer } from '../Attachments';
+import { InkEditor } from '../InkEditor';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EventDialog } from './EventDialog';
 import { FolderDialog } from './FolderDialog';
@@ -53,6 +54,8 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
       return <SignInDialog />;
     case 'attachment':
       return <AttachmentViewer id={dialog.id} />;
+    case 'ink':
+      return <InkEditor taskId={dialog.taskId} attachmentId={dialog.attachmentId} startWithText={dialog.toText} />;
     case 'confirm':
       return (
         <ConfirmDialog

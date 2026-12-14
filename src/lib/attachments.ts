@@ -3,6 +3,8 @@
  * helpers for showing one. Storage itself is in db/attachments.ts.
  */
 
+import type { InkDoc } from './ink';
+
 /** Bigger files are refused: they would make the phone's database and backups heavy. */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 /** Photos are scaled down so their longest side is at most this many pixels. */
@@ -16,6 +18,8 @@ export interface PreparedFile {
   data: ArrayBuffer;
   width?: number;
   height?: number;
+  /** A handwritten page's strokes. */
+  ink?: InkDoc;
 }
 
 export class AttachmentTooBigError extends Error {

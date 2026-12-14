@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import { clearAll, createList, createTask, deleteList, deleteTask, ensureInbox, setTaskDone } from './repo';
-import { addAttachments, attachmentsOf, attachmentsSize, pruneAttachments } from './attachments';
+import { addAttachments, attachmentsOf, attachmentsSize, pruneAttachments, updateAttachment } from './attachments';
+import { newInkDoc } from '../lib/ink';
 import { exportCSV, exportJSON, importJSON, parseBackup } from './backup';
 import {
   AttachmentTooBigError,
@@ -114,6 +115,33 @@ describe('attachments', () => {
     const r = await importJSON(JSON.stringify(json), 'replace');
     expect(r.attachments).toBe(1);
     expect((await db.attachments.toArray()).map((a) => a.id)).toEqual(['x1']);
+  });
+
+  it('keep a handwritten page editable: its strokes survive an edit and a backup', async () => {
+    const inbox = await ensureInbox();
+    const t = await createTask({ listId: inbox.id, title: 'Shopping' });
+    const ink = { ...newInkDoc(), strokes: [{ tool: 'pen' as const, color: '#000', size: 5, points: [1, 2, 0.5, 0, 3, 4, 0.5, 10] }] };
+    const [a] = await addAttachments(t.id, [{ name: 'Handwriting.png', type: 'image/png', data: bytes(1, 2), width: 1000, height: 1400, ink }]);
+    const more = { ...ink, lined: false, strokes: [...ink.strokes, { ...ink.strokes[0], color: '#d93a3a' }] };
+    await updateAttachment(a.id, { data: bytes(5, 6, 7), width: 1000, height: 1400, ink: more });
+    const edited = await db.attachments.get(a.id);
+    expect(edited).toMatchObject({ size: 3, ink: { lined: false } });
+    expect(edited!.ink!.strokes).toHaveLength(2);
+
+    const json = await exportJSON();
+    await clearAll();
+    await importJSON(json, 'replace');
+    const back = await db.attachments.get(a.id);
+    expect(back!.ink).toEqual(more);
+
+    // A damaged page in a backup still restores the picture, just not the strokes.
+    const file = JSON.parse(json);
+    file.attachments[0].ink = { v: 1, strokes: 'nope' };
+    await clearAll();
+    await importJSON(JSON.stringify(file), 'replace');
+    const plain = await db.attachments.get(a.id);
+    expect(plain?.ink).toBeUndefined();
+    expect(plain?.size).toBe(3);
   });
 
   it('are cleared with everything else', async () => {

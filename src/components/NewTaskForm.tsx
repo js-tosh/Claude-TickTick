@@ -13,7 +13,7 @@ import { useUI } from '../state/ui';
 import { AttachmentGrid, useAttachPicker } from './Attachments';
 import { NotesEditor } from './NotesEditor';
 import { PlacePicker } from './PlacePicker';
-import { ArrowLeftIcon, BellIcon, CalendarIcon, CameraIcon, FileIcon, ImageIcon, PaperclipIcon, SlidersIcon, TrashIcon } from './Icons';
+import { ArrowLeftIcon, BellIcon, CalendarIcon, CameraIcon, FileIcon, HandwritingIcon, ImageIcon, PaperclipIcon, SlidersIcon, TrashIcon } from './Icons';
 
 const PLACEHOLDER_TITLES = [NEW_TASK_TITLE, NEW_NOTE_TITLE];
 
@@ -128,6 +128,11 @@ export function NewTaskForm({ task, lists, folders }: Props) {
         <NotesEditor key={task.id} task={task} placeholder={note ? 'Write anything…' : 'Notes'} minHeight={note ? 260 : 140} />
         <AttachmentGrid attachments={attachments} />
         {picker.busy && <p className="muted small">Adding…</p>}
+        <div className="attach-buttons">
+          <button type="button" className="chip" onClick={() => openDialog({ kind: 'ink', taskId: task.id })}>
+            <HandwritingIcon size={15} /> Write by hand
+          </button>
+        </div>
       </div>
 
       <footer className="new-task-footer">
