@@ -907,7 +907,8 @@ public class QuickAddActivity extends Activity {
         d.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
             public void onDismiss(DialogInterface di) {
-                if (isFinishing()) return;
+                // Back to typing; the handwriting window has nothing to type in.
+                if (isFinishing() || title == null) return;
                 title.requestFocus();
                 title.postDelayed(new Runnable() {
                     @Override

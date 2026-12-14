@@ -80,6 +80,16 @@ describe('the handwriting widget', () => {
     for (const icon of ['pen', 'eraser', 'undo', 'clear']) expect(source('QuickAddActivity')).toContain(`R.drawable.ic_qa_${icon}`);
   });
 
+  it("doesn't reach for the typing boxes, which the handwriting window doesn't have", () => {
+    // Closing the date, flag or list picker used to put the cursor back in the title: a crash in handwriting mode.
+    const quickAdd = source('QuickAddActivity');
+    const start = quickAdd.indexOf('public void onDismiss(DialogInterface di)');
+    const onDismiss = quickAdd.slice(start, quickAdd.indexOf('d.show();', start));
+    expect(onDismiss).toContain('title.requestFocus()');
+    expect(onDismiss).toContain('title == null');
+    expect(quickAdd).toMatch(/private void showKeyboard\(\) \{\s+if \(isFinishing\(\) \|\| title == null\) return;/);
+  });
+
   it('leaves its pages where the app looks for them', async () => {
     const { INK_INBOX } = await import('./lib/inkInbox');
     expect(source('QuickAddActivity')).toContain(`INK_INBOX = "${INK_INBOX}"`);
