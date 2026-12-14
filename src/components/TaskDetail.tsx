@@ -12,6 +12,9 @@ import { addDaysKey, todayKey } from '../lib/dates';
 import { useUI } from '../state/ui';
 import { BackgroundNotice } from './BackgroundNotice';
 import { PlacePicker } from './PlacePicker';
+import { AttachmentsField } from './Attachments';
+import { NotesEditor } from './NotesEditor';
+import { NewTaskForm } from './NewTaskForm';
 import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, WontDoIcon } from './Icons';
 
 interface Props {
@@ -23,9 +26,11 @@ interface Props {
 export function TaskDetail({ taskId, lists, folders }: Props) {
   const task = useTask(taskId);
   const subtasks = useSubtasks(taskId);
-  const { selectTask, openDialog } = useUI();
+  const { selectTask, openDialog, newTaskId } = useUI();
   const parent = useTask(task?.parentId ?? null);
-  useBackHandler(true, () => selectTask(null));
+  // Just made with "open the full editor": the short form first (it handles Back itself).
+  const simple = !!task && newTaskId === task.id && canEditList(lists.find((l) => l.id === task.listId));
+  useBackHandler(!simple, () => selectTask(null));
 
   if (!task) {
     return (
@@ -43,6 +48,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
   const note = isNote(task);
   const list = lists.find((l) => l.id === task.listId);
   const readOnly = !canEditList(list);
+  if (simple) return <NewTaskForm task={task} lists={lists} folders={folders} />;
 
   const confirmDelete = () =>
     openDialog({
@@ -138,6 +144,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
             <NotesEditor key={task.id} task={task} placeholder="Write anything: plans, ideas, what you liked…" minHeight={220} />
           </div>
         )}
+        {note && <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />}
 
         <div className="field-grid">
           <DueEditor task={task} />
@@ -207,6 +214,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
             <NotesEditor key={task.id} task={task} />
           </div>
         )}
+        {!note && <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />}
 
         {task.parentId === null && !note && (
           <div className="field">
@@ -437,28 +445,6 @@ function TagEditor({ task }: { task: Task }) {
         autoComplete="off"
       />
     </div>
-  );
-}
-
-function NotesEditor({ task, placeholder = 'Add notes…', minHeight = 72 }: { task: Task; placeholder?: string; minHeight?: number }) {
-  const { value, setValue, flush } = useDraft(task.notes, (v) => void updateTask(task.id, { notes: v }));
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
-  }, [value, minHeight]);
-  return (
-    <textarea
-      ref={ref}
-      className="notes"
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={flush}
-      aria-label={isNote(task) ? 'Note text' : 'Notes'}
-    />
   );
 }
 

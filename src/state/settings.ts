@@ -18,10 +18,36 @@ export interface Settings {
   calendarEnabled: boolean;
   /** The phone calendars to show, by id; null = the ones the phone's calendar app shows. */
   calendarIds: number[] | null;
+  /** Home-screen widgets: how solid their background is, 0 (see-through) to 100 (solid). */
+  widgetOpacity: number;
+  /** Home-screen widgets: light or dark, or the same as the app. */
+  widgetTheme: WidgetTheme;
+}
+
+export type WidgetTheme = 'app' | 'light' | 'dark';
+export const WIDGET_THEMES: { id: WidgetTheme; label: string }[] = [
+  { id: 'app', label: 'Like the app' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+];
+
+/** 0–100 in steps of 5; anything else falls back to solid. */
+export function clampOpacity(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 100;
+  return Math.max(0, Math.min(100, Math.round(v / 5) * 5));
 }
 
 const KEY = 'tt.settings';
-const defaults: Settings = { focusMin: FOCUS_MIN, alarmSound: null, completeSound: true, reminderSound: null, calendarEnabled: false, calendarIds: null };
+const defaults: Settings = {
+  focusMin: FOCUS_MIN,
+  alarmSound: null,
+  completeSound: true,
+  reminderSound: null,
+  calendarEnabled: false,
+  calendarIds: null,
+  widgetOpacity: 100,
+  widgetTheme: 'app',
+};
 
 function load(): Settings {
   try {
@@ -38,6 +64,8 @@ function load(): Settings {
       reminderSound: sound(v.reminderSound),
       calendarEnabled: v.calendarEnabled === true,
       calendarIds,
+      widgetOpacity: clampOpacity(v.widgetOpacity),
+      widgetTheme: WIDGET_THEMES.some((t) => t.id === v.widgetTheme) ? (v.widgetTheme as WidgetTheme) : 'app',
     };
   } catch {
     return defaults;

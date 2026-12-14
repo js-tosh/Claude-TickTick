@@ -1,5 +1,6 @@
 import type { Folder, List } from '../../db/types';
 import { useUI } from '../../state/ui';
+import { AttachmentViewer } from '../Attachments';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EventDialog } from './EventDialog';
 import { FolderDialog } from './FolderDialog';
@@ -50,6 +51,8 @@ export function Dialogs({ folders, lists, taskCount, habitCount, sessionCount }:
       return <EventDialog event={dialog.event} dayKey={dialog.dayKey} />;
     case 'signin':
       return <SignInDialog />;
+    case 'attachment':
+      return <AttachmentViewer id={dialog.id} />;
     case 'confirm':
       return (
         <ConfirmDialog

@@ -121,3 +121,15 @@ describe('buildWidgetData: focus stats', () => {
     expect(data.focusStats.days[6].parts).toEqual([{ a: 0, ms: 50 * 60_000 }, { a: 1, ms: 25 * 60_000 }]);
   });
 });
+
+describe('buildWidgetData: how the widgets look', () => {
+  it('is solid and follows the app unless chosen otherwise', () => {
+    const data = buildWidgetData({ ...base, tasks: [], lists: [], folders: [] });
+    expect(data).toMatchObject({ wtheme: 'app', opacity: 100 });
+  });
+
+  it('passes on the chosen opacity and light / dark', () => {
+    const data = buildWidgetData({ ...base, tasks: [], lists: [], folders: [], widgetOpacity: 35, widgetTheme: 'dark' });
+    expect(data).toMatchObject({ wtheme: 'dark', opacity: 35, theme: 'system' });
+  });
+});

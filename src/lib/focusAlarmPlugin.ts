@@ -53,6 +53,11 @@ export interface FocusAlarmPlugin {
   takeLaunchAction(): Promise<{ launch?: LaunchAction }>;
   /** The snapshot the home-screen widgets draw from (lib/widgetData.ts, as JSON). */
   setWidgetData(options: { json: string }): Promise<void>;
+  /**
+   * Open a file the app wrote to its cache (Filesystem, Directory.Cache) in another app.
+   * Rejects with code "NO_APP" when no app on the phone opens that kind of file.
+   */
+  openFile(options: { uri: string; mime: string }): Promise<void>;
   /** Every notification id planned per task, so a widget or watch button can cancel what is still to come. */
   setTaskAlarmIds(options: { ids: Record<string, number[]> }): Promise<void>;
   addListener(event: 'queuedActions', fn: () => void): Promise<PluginListenerHandle>;
@@ -153,6 +158,7 @@ const webStub: FocusAlarmPlugin = {
   takeLaunchAction: async () => ({}),
   setWidgetData: async () => undefined,
   setTaskAlarmIds: async () => undefined,
+  openFile: async () => undefined,
   addListener: async () => ({ remove: async () => undefined }),
 };
 

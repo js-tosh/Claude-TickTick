@@ -258,7 +258,32 @@ export interface BackupFile {
   habits: Habit[];
   habitLogs: HabitLog[];
   focusSessions: FocusSession[];
+  /** Photos and files on tasks, with their contents in base64. Missing in older files. */
+  attachments?: BackupAttachment[];
 }
+
+/**
+ * A photo or file attached to a task or note. Attachments are kept only on the
+ * device they were added on: they are not sent to the cloud or to people a
+ * list is shared with (file storage would need a paid Firebase plan).
+ */
+export interface Attachment {
+  id: string;
+  taskId: string;
+  name: string;
+  /** MIME type, e.g. image/jpeg or application/pdf ('' if unknown). */
+  type: string;
+  /** Bytes. */
+  size: number;
+  /** The file's contents. */
+  data: ArrayBuffer;
+  /** Pixel size, for images. */
+  width?: number;
+  height?: number;
+  createdAt: number;
+}
+
+export type BackupAttachment = Omit<Attachment, 'data'> & { data: string };
 
 /** 2 added habits, habit logs and focus sessions. Version-1 files still import. */
 export const SCHEMA_VERSION = 2;
@@ -266,6 +291,8 @@ export const SCHEMA_VERSION = 2;
 export const PRIORITIES: Priority[] = [5, 3, 1, 0];
 /** Title given to a task created by "open the full editor" before any text was typed. */
 export const NEW_TASK_TITLE = 'New task';
+/** The same, for a note. */
+export const NEW_NOTE_TITLE = 'New note';
 export const DEFAULT_PRIORITY: Priority = 0;
 
 export const PRIORITY_LABELS: Record<Priority, string> = {

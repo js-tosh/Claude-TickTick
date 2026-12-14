@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { FocusSession, Folder, Habit, HabitLog, List, SyncShadow, Task } from './types';
+import type { Attachment, FocusSession, Folder, Habit, HabitLog, List, SyncShadow, Task } from './types';
 import type { EventReminder } from '../lib/eventReminders';
 
 /**
@@ -17,6 +17,8 @@ export class TasksDB extends Dexie {
   syncShadow!: EntityTable<SyncShadow, 'key'>;
   /** Reminders set by hand on events from the phone's calendars. Only on this device. */
   eventReminders!: EntityTable<EventReminder, 'key'>;
+  /** Photos and files on tasks and notes. Only on this device. */
+  attachments!: EntityTable<Attachment, 'id'>;
 
   constructor(name = 'ticktick-clone') {
     super(name);
@@ -38,6 +40,10 @@ export class TasksDB extends Dexie {
     // Version 4: reminders on calendar events.
     this.version(4).stores({
       eventReminders: 'key, eventId',
+    });
+    // Version 5: attachments on tasks and notes.
+    this.version(5).stores({
+      attachments: 'id, taskId',
     });
   }
 }

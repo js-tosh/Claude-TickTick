@@ -88,7 +88,7 @@ final class ChartWidgets {
             canvas.drawText("Couldn't draw this widget", 8, 20, p);
         }
 
-        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        Widgets.paintBackground(rv, k);
         rv.setImageViewBitmap(R.id.canvas_image, bitmap);
         rv.setOnClickPendingIntent(R.id.canvas_image, onTap);
         rv.setViewVisibility(R.id.canvas_header, nav ? View.VISIBLE : View.GONE);

@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { backupFilename, exportCSV, exportJSON, importJSON, parseBackup, type ImportMode } from '../../db/backup';
 import { clearAll, ensureInbox } from '../../db/repo';
+import { attachmentsSize } from '../../db/attachments';
+import { formatSize } from '../../lib/attachments';
 import { isNative, saveTextFile } from '../../lib/platform';
 import { useUI } from '../../state/ui';
 import { CopyIcon, DownloadIcon, PasteIcon, UploadIcon } from '../Icons';
@@ -20,6 +22,11 @@ export function BackupScreen({ stats }: Props) {
   const [busy, setBusy] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
+  const [files, setFiles] = useState<{ count: number; bytes: number } | null>(null);
+  const [withFiles, setWithFiles] = useState(true);
+  useEffect(() => {
+    void attachmentsSize().then(setFiles, () => undefined);
+  }, []);
 
   const doExport = async (kind: 'json' | 'csv') => {
     setBusy(true);
@@ -27,7 +34,7 @@ export function BackupScreen({ stats }: Props) {
     try {
       const result =
         kind === 'json'
-          ? await saveTextFile(backupFilename('json'), await exportJSON(), 'application/json')
+          ? await saveTextFile(backupFilename('json'), await exportJSON(withFiles), 'application/json')
           : await saveTextFile(backupFilename('csv'), await exportCSV(), 'text/csv');
       if (result === 'downloaded') showToast(kind === 'json' ? 'Backup downloaded' : 'CSV downloaded');
       if (result === 'shared') showToast('Backup ready to save or send');
@@ -43,7 +50,8 @@ export function BackupScreen({ stats }: Props) {
   const copyBackup = async () => {
     setBusy(true);
     try {
-      await navigator.clipboard.writeText(await exportJSON());
+      // Photos and files would make the copied text far too long to paste.
+      await navigator.clipboard.writeText(await exportJSON(false));
       showToast('Backup copied to clipboard');
     } catch {
       setError('Could not access the clipboard. Try the download button instead.');
@@ -67,7 +75,7 @@ export function BackupScreen({ stats }: Props) {
       setBusy(true);
       try {
         const r = await importJSON(text, mode);
-        showToast(`Imported ${r.tasks} tasks, ${r.habits} habits, ${r.focusSessions} focus sessions`);
+        showToast(`Imported ${r.tasks} tasks, ${r.habits} habits, ${r.focusSessions} focus sessions${r.attachments ? `, ${r.attachments} attachments` : ''}`);
         setView({ kind: 'inbox' });
         closeDialog();
       } catch (e) {
@@ -118,6 +126,15 @@ export function BackupScreen({ stats }: Props) {
           to another device. Right now: {plural(stats.tasks, 'task')} in {plural(stats.lists, 'list')} and {plural(stats.folders, 'folder')},{' '}
           {plural(stats.habits, 'habit')}, {plural(stats.sessions, 'focus session')}.
         </p>
+        {files && files.count > 0 && (
+          <label className="check-line">
+            <input type="checkbox" checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} />
+            <span>
+              Include photos and files ({plural(files.count, 'attachment')}, {formatSize(files.bytes)})
+              <span className="muted small"> · "Copy backup" always leaves them out.</span>
+            </span>
+          </label>
+        )}
         <div className="btn-row">
           <button type="button" className="btn primary" onClick={() => doExport('json')} disabled={busy}>
             <DownloadIcon size={16} /> {isNative ? 'Save or share backup' : 'Backup (JSON)'}

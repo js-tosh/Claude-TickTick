@@ -5,6 +5,7 @@ import { UIProvider, applyTheme } from './state/ui';
 import { isNative, requestPersistentStorage } from './lib/platform';
 import { bootCloud } from './cloud';
 import { bootCalendars } from './state/calendarEvents';
+import { pruneAttachments } from './db/attachments';
 import './styles/global.css';
 
 // Apply the saved theme before first paint to avoid a flash.
@@ -27,6 +28,8 @@ if (!isNative) {
 bootCloud();
 // Read the phone's calendar events if they were switched on (Android only).
 bootCalendars();
+// Drop photos and files whose task is gone (e.g. deleted by someone else in a shared list).
+setTimeout(() => void pruneAttachments().catch(() => undefined), 8000);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

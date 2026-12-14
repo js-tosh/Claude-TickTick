@@ -60,7 +60,7 @@ public class TasksWidgetService extends RemoteViewsService {
         public void onDataSetChanged() {
             rows.clear();
             JSONObject data = WidgetStore.data(context);
-            colors = Widgets.Colors.of(context, data);
+            colors = Widgets.Colors.forWidget(context, data);
             String key = fixedView != null
                 ? fixedView
                 : Widgets.TYPE_WEEK.equals(type) ? "week" : WidgetStore.config(context, widgetId).optString("key", "inbox");
@@ -103,7 +103,7 @@ public class TasksWidgetService extends RemoteViewsService {
         public RemoteViews getViewAt(int position) {
             if (position < 0 || position >= rows.size()) return null;
             Row r = rows.get(position);
-            Widgets.Colors k = colors != null ? colors : Widgets.Colors.of(context, new JSONObject());
+            Widgets.Colors k = colors != null ? colors : Widgets.Colors.forWidget(context, new JSONObject());
             if (r.header) {
                 RemoteViews h = new RemoteViews(context.getPackageName(), R.layout.widget_week_header);
                 h.setTextViewText(R.id.header_text, r.text);

@@ -8,7 +8,7 @@ The app has four tabs along the bottom:
 
 | Tab | What it does |
 |---|---|
-| **Tasks** | Folders → lists → tasks → subtasks. Inbox, Today, Next 7 Days, All, Completed, tags, search. Due date and time, priority, notes, repeat. Priorities Urgent, High, Medium and Low (the default). Quick-add shortcuts such as `Pay rent tomorrow 3pm !urgent #home @Work` (`@` sends the task to a list or folder by name; a time also sets a reminder); the ⤢ button next to the box creates the task and opens the full editor right away. Reminders: a notification at the due time or up to a day before, with Mark done and Snooze buttons; all-day tasks can remind at a chosen time. If the task is still not done 15 minutes later, a follow-up asks "Snooze it?" (15 minutes, 30 minutes, 1 hour or 1 day) and asks again up to two more times, 15 minutes apart, until you mark it done or snooze it. **Long-press** a task or a list to select several (tap to add more), then **Move to…** or **Delete**; on a phone you can **swipe right from the left side** of the screen to open the lists panel. A soft *ting* plays when you complete a task (Settings → Appearance turns it off). On phones the floating + button opens the quick-add bar, with a **Task / Note** switch. **Notes** have a title and a page of text (with the same dates and reminders) instead of a checkbox. The side panel has three places for lists: **Local** (on this phone), **Cloud** and **Shared with me** (coming with sign-in, see [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)); a task's **Move to** picks Location → Folder → List. |
+| **Tasks** | Folders → lists → tasks → subtasks. Inbox, Today, Next 7 Days, All, Completed, tags, search. Due date and time, priority, notes, repeat. Priorities Urgent, High, Medium and Low (the default). Quick-add shortcuts such as `Pay rent tomorrow 3pm !urgent #home @Work` (`@` sends the task to a list or folder by name; a time also sets a reminder); the ⤢ button next to the box creates the task and opens a short **new task** form: where it goes (Location → Folder → List) at the top, the title and notes, and at the bottom **Due date** (picking it also sets the reminder, at the due time or at 9:00 on the day for an all-day task), a paperclip for attachments and **More settings** for everything else. A new task left completely empty is dropped when you go back. Reminders: a notification at the due time or up to a day before, with Mark done and Snooze buttons; all-day tasks can remind at a chosen time. If the task is still not done 15 minutes later, a follow-up asks "Snooze it?" (15 minutes, 30 minutes, 1 hour or 1 day) and asks again up to two more times, 15 minutes apart, until you mark it done or snooze it. **Long-press** a task or a list to select several (tap to add more), then **Move to…** or **Delete**; on a phone you can **swipe right from the left side** of the screen to open the lists panel. A soft *ting* plays when you complete a task (Settings → Appearance turns it off). On phones the floating + button opens the quick-add bar, with a **Task / Note** switch. **Notes** have a title and a page of text (with the same dates and reminders) instead of a checkbox. The side panel has three places for lists: **Local** (on this phone), **Cloud** and **Shared with me** (coming with sign-in, see [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)); a task's **Move to** picks Location → Folder → List. |
 | **Matrix** | Eisenhower matrix: four quadrants, one per priority: Urgent, High, Medium and Low. Tap a task to edit it, tick it off in place, or use the quadrant's + to add one with that priority. |
 | **Calendar** | Month, week and day views of every task with a due date. Tap a day to see it or add a task on it; tap a task to edit it. |
 | **Focus** | Name what you're working on and press **Focus**: a focus block (15, 20, 25 or 30 minutes, set with the gear icon), then an alarm. The break only starts when you tap **Start break**, or tap **Skip break** to go straight into the next block (both in the app and on the notification). Each alarm rings 3 times, then repeats every 5 minutes until you continue; nothing counts while it waits. Same at the end of the break, except that the break keeps counting until you start focusing. **Schedule session** picks a total length in 45-minute steps and ends on its own. Every session asks for a 1–5 usefulness rating and is kept in the history, with totals per activity. Tap a session in the history for its total focus and break time, and how many breaks were done in the 5 minutes, went over (and by how much), or were skipped. The gear icon (or **Settings → Notifications & sounds**) picks the alarm sound from the phone's sounds. |
@@ -83,6 +83,11 @@ Long-press the home screen → **Widgets** → **Just Task-it**. Ten widgets:
 The widgets work with the app closed. What you tick or check in on a widget is
 saved the next time the app opens (it is shown on the widget straight away).
 
+**Settings → Appearance → Home-screen widgets** sets how see-through the widgets'
+background is (from solid down to fully see-through) and whether they are light,
+dark or like the app. With a see-through background over a dark wallpaper, pick
+Dark so the text is light.
+
 ### On a watch
 
 Notifications show on a paired watch (e.g. Pixel Watch) the way they show on
@@ -120,6 +125,21 @@ tasks and choose **Won't do**). It leaves your lists, the calendar and the matri
 stops reminding you, and shows under **Won't Do** in the side panel; tap its
 crossed box there to put it back. A repeating task moves on to its next date,
 like completing it does. Won't-do tasks are not counted as done.
+
+## Attachments
+
+Tasks and notes can hold photos and files. Open one and use **Photo**, **Camera**
+or **File** under Notes (in the new task form, the paperclip). They show as
+thumbnails under the notes; tap one to see it full size, **Open with…** another
+app on the phone, **Share** it, or remove it. Rows with attachments show a
+paperclip.
+
+- Big photos are scaled down to 2560 pixels on the longest side to save space;
+  other files are kept as they are, up to 25 MB each.
+- Attachments stay **on this phone**. They are not uploaded to the cloud or seen
+  by people you share a list with (storing files in Firebase needs a paid plan).
+- Backups include them unless you untick **Include photos and files**.
+- A repeating task's attachments move on to its next date when it is done.
 
 ## Events from your phone's calendars (Android)
 
@@ -180,8 +200,9 @@ Under **Appearance**, besides System / Light / Dark, you can pick the colours:
 button; it has a dark version too). The rest of this section is **Backup & data**.
 
 - **Save or share backup** writes a JSON file of everything (tasks, habits,
-  check-ins, focus sessions) and opens Android's share sheet: save it to Drive
-  or Files, email it, or send it to a computer.
+  check-ins, focus sessions, and photos and files unless you untick them) and
+  opens Android's share sheet: save it to Drive or Files, email it, or send it
+  to a computer.
 - **Spreadsheet (CSV)** is a flat list of tasks for Excel or Google Sheets.
 - **Import → Merge** adds anything new and keeps the newer copy of anything
   that exists on both sides. **Replace** wipes the phone first and loads the file.

@@ -18,7 +18,7 @@ import { useUI } from './ui';
 export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefined, folders: Folder[] | undefined) {
   const today = useToday();
   const { palette, theme } = useUI();
-  const { focusMin } = useSettings();
+  const { focusMin, widgetOpacity, widgetTheme } = useSettings();
   const habits = useLiveQuery(() => db.habits.toArray(), []);
   const logs = useLiveQuery(() => db.habitLogs.where('date').aboveOrEqual(addDaysKey(today, -7)).toArray(), [today]);
   const sessions = useLiveQuery(() => db.focusSessions.where('startedAt').aboveOrEqual(Date.now() - 8 * 86_400_000).toArray(), [today]);
@@ -37,6 +37,8 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
       today,
       palette,
       theme,
+      widgetTheme,
+      widgetOpacity,
       focusMin,
       lastActivity: getFocusSnapshot().lastActivity || lastActivity || '',
     });
@@ -47,7 +49,7 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
       void FocusAlarm.setWidgetData({ json }).catch(() => undefined);
     }, 700);
     return () => clearTimeout(t);
-  }, [tasks, lists, folders, habits, logs, sessions, today, palette, theme, focusMin, lastActivity]);
+  }, [tasks, lists, folders, habits, logs, sessions, today, palette, theme, widgetTheme, widgetOpacity, focusMin, lastActivity]);
 }
 
 let lastSent = '';

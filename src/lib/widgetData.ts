@@ -72,6 +72,10 @@ export interface WidgetData {
   v: 1;
   palette: Palette;
   theme: Theme;
+  /** Widgets' own light / dark choice ('app' = like the app). */
+  wtheme: 'app' | 'light' | 'dark';
+  /** Widget background opacity, 0 (see-through) to 100 (solid). */
+  opacity: number;
   today: string;
   /** `ro`: shared with me to view only, so nothing can be added to it. */
   lists: { id: string; name: string; folderId: string | null; location: string; isInbox: boolean; ro?: boolean }[];
@@ -105,6 +109,10 @@ export interface WidgetInput {
   today: string;
   palette: Palette;
   theme: Theme;
+  /** Widgets' light / dark choice; default 'app'. */
+  widgetTheme?: 'app' | 'light' | 'dark';
+  /** Widget background opacity 0–100; default 100 (solid). */
+  widgetOpacity?: number;
   focusMin: number;
   lastActivity: string;
   /** For "Today", "Tomorrow" in due labels (a parameter so tests need no clock). */
@@ -233,6 +241,8 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     v: 1,
     palette: input.palette,
     theme: input.theme,
+    wtheme: input.widgetTheme ?? 'app',
+    opacity: input.widgetOpacity ?? 100,
     today,
     lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
     folders: input.folders.map((f) => ({ id: f.id, name: f.name, location: locationOf(f) })),

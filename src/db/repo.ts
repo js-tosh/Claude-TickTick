@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import { db } from './db';
+import { pruneAttachments } from './attachments';
 import { canEditList, DEFAULT_PRIORITY, type Folder, type ItemKind, type List, type Location, type Person, type Priority, type Repeat, type Task } from './types';
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/dates';
@@ -106,6 +107,7 @@ export async function deleteFolder(id: string, deleteLists = false) {
     }
     await db.folders.delete(id);
   });
+  if (deleteLists) await pruneAttachments();
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +216,7 @@ export async function deleteLists(ids: string[]): Promise<void> {
   await db.transaction('rw', db.lists, db.tasks, async () => {
     for (const id of ids) await deleteListInternal(id);
   });
+  await pruneAttachments();
 }
 
 /** Delete a list and every task in it. The Inbox cannot be deleted. */
@@ -221,6 +224,7 @@ export async function deleteList(id: string) {
   await db.transaction('rw', db.lists, db.tasks, async () => {
     await deleteListInternal(id);
   });
+  await pruneAttachments();
 }
 
 async function deleteListInternal(id: string) {
@@ -376,7 +380,7 @@ export async function setTasksWontDo(ids: string[]): Promise<void> {
 
 async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promise<void> {
   if (!(await isEditableTask(id))) throw new ReadOnlyError();
-  await db.transaction('rw', db.tasks, async () => {
+  await db.transaction('rw', [db.tasks, db.attachments], async () => {
     const task = await db.tasks.get(id);
     if (!task || task.kind === 'note') return;
     if (status === 'open') {
@@ -411,6 +415,8 @@ async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promi
         for (const s of subs) {
           await createTaskUnchecked({ listId: next.listId, parentId: next.id, title: s.title, priority: s.priority });
         }
+        // Photos and files move on with the task (copying them each time would fill the phone).
+        await db.attachments.where('taskId').equals(id).modify({ taskId: next.id });
         // Stop the completed copy from spawning again if it gets un-done later.
         await db.tasks.update(id, { repeat: 'none', updatedAt: now() });
       }
@@ -464,11 +470,14 @@ export async function deleteTask(id: string) {
     await db.tasks.where('parentId').equals(id).delete();
     await db.tasks.delete(id);
   });
+  // Its photos and files (and its subtasks') go with it.
+  await pruneAttachments();
 }
 
 export async function deleteCompletedInList(listId: string) {
   await assertEditable(listId);
   await db.tasks.where('[listId+status]').equals([listId, 'done']).delete();
+  await pruneAttachments();
 }
 
 /** Remove a tag from every task that carries it. */
@@ -530,8 +539,9 @@ export function normalizeTags(tags: string[]): string[] {
 
 /** Wipe everything (used by "Replace" import and the reset button). */
 export async function clearAll() {
-  await db.transaction('rw', [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow], async () => {
+  await db.transaction('rw', [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow, db.attachments], async () => {
     await db.syncShadow.clear();
+    await db.attachments.clear();
     await db.tasks.clear();
     await db.lists.clear();
     await db.folders.clear();

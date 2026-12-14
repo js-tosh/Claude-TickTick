@@ -4,7 +4,8 @@ import { completeTask } from '../lib/complete';
 import { useLongPress } from '../lib/useLongPress';
 import { useUI } from '../state/ui';
 import { setTaskWontDo } from '../db/repo';
-import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, RepeatIcon, WontDoIcon } from './Icons';
+import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, PaperclipIcon, RepeatIcon, WontDoIcon } from './Icons';
+import { useHasAttachments } from '../hooks/useAttachments';
 
 interface Props {
   task: Task;
@@ -30,6 +31,7 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
   const picked = selecting && selection.ids.includes(task.id);
   const press = useLongPress(() => startSelection('tasks', task.id));
   const activate = () => (selecting ? toggleSelected(task.id) : onSelect(task.id));
+  const hasAttachments = useHasAttachments(task.id);
 
   return (
     <div
@@ -119,6 +121,11 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
             </span>
           )}
           {task.kind !== 'note' && task.notes.trim() && <span className="meta-chip">notes</span>}
+          {hasAttachments && (
+            <span className="meta-chip clip" aria-label="Has attachments" title="Has attachments">
+              <PaperclipIcon size={12} />
+            </span>
+          )}
           {task.tags.map((t) => (
             <span key={t} className="meta-chip tag">
               #{t}

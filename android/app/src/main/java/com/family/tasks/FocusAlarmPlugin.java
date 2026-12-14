@@ -3,6 +3,7 @@ package com.family.tasks;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -13,6 +14,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -409,6 +412,41 @@ public class FocusAlarmPlugin extends Plugin {
             call.resolve();
         } catch (Exception e) {
             call.reject("Could not open settings: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Open a file the app wrote to its cache (an attachment) in another app: the
+     * phone's gallery, PDF viewer, and so on. Rejects with "NO_APP" when nothing
+     * on the phone can open that kind of file.
+     */
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        String path = call.getString("uri");
+        String mime = call.getString("mime");
+        if (path == null || path.isEmpty()) {
+            call.reject("No file given");
+            return;
+        }
+        try {
+            String local = path.startsWith("file:") ? Uri.parse(path).getPath() : path;
+            File cache = getContext().getCacheDir().getCanonicalFile();
+            File file = new File(local).getCanonicalFile();
+            // Only files in the app's own cache, never anything else on the phone.
+            if (!file.getPath().startsWith(cache.getPath() + File.separator) || !file.isFile()) {
+                call.reject("Not a file the app wrote");
+                return;
+            }
+            Uri content = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(content, mime == null || mime.isEmpty() ? "*/*" : mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(view);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("No app can open this file", "NO_APP");
+        } catch (Exception e) {
+            call.reject("Could not open the file: " + e.getMessage());
         }
     }
 }

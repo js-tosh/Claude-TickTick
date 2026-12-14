@@ -20,12 +20,15 @@ import {
 import { normalizeTags, ensureInbox } from './repo';
 import { logId, normalizeHabitInput } from './habits';
 import { isValidKey } from '../lib/dates';
+import { fromBackup, toBackup } from './attachments';
+import type { Attachment, BackupAttachment } from './types';
 
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
 
-export async function buildBackup(): Promise<BackupFile> {
+/** Everything on this device. Attachments (photos and files, as base64) unless `withAttachments` is false. */
+export async function buildBackup(withAttachments = true): Promise<BackupFile> {
   const [folders, lists, tasks, habits, habitLogs, focusSessions] = await Promise.all([
     db.folders.toArray(),
     db.lists.toArray(),
@@ -34,6 +37,8 @@ export async function buildBackup(): Promise<BackupFile> {
     db.habitLogs.toArray(),
     db.focusSessions.toArray(),
   ]);
+  const attachments: BackupAttachment[] = [];
+  if (withAttachments) await db.attachments.each((a) => void attachments.push(toBackup(a)));
   return {
     app: 'ticktick-clone',
     schemaVersion: SCHEMA_VERSION,
@@ -44,16 +49,17 @@ export async function buildBackup(): Promise<BackupFile> {
     habits,
     habitLogs,
     focusSessions,
+    ...(attachments.length ? { attachments } : {}),
   };
 }
 
-export async function exportJSON(): Promise<string> {
-  return JSON.stringify(await buildBackup(), null, 2);
+export async function exportJSON(withAttachments = true): Promise<string> {
+  return JSON.stringify(await buildBackup(withAttachments), null, 2);
 }
 
 /** Flat CSV of tasks: handy for Excel / Google Sheets. */
 export async function exportCSV(): Promise<string> {
-  const { folders, lists, tasks } = await buildBackup();
+  const { folders, lists, tasks } = await buildBackup(false);
   const folderName = new Map(folders.map((f) => [f.id, f.name]));
   const listById = new Map(lists.map((l) => [l.id, l]));
   const titleById = new Map(tasks.map((t) => [t.id, t.title]));
@@ -99,6 +105,7 @@ export interface ImportResult {
   tasks: number;
   habits: number;
   focusSessions: number;
+  attachments: number;
 }
 
 /**
@@ -111,7 +118,12 @@ export interface ImportResult {
  */
 export async function importJSON(text: string, mode: ImportMode): Promise<ImportResult> {
   const parsed = parseBackup(text);
-  const tables = [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow];
+  // Decoded before the transaction: a transaction must not wait on anything but the database.
+  const taskIds = new Set(parsed.tasks.map((t) => t.id));
+  const attachments = (parsed.attachments ?? [])
+    .map((a) => fromBackup(a as unknown as Record<string, unknown>))
+    .filter((a): a is Attachment => !!a && taskIds.has(a.taskId));
+  const tables = [db.folders, db.lists, db.tasks, db.habits, db.habitLogs, db.focusSessions, db.syncShadow, db.attachments];
   await db.transaction('rw', tables, async () => {
     if (mode === 'replace') {
       // Clearing the sync bookkeeping too means cloud lists missing from the file are
@@ -123,6 +135,7 @@ export async function importJSON(text: string, mode: ImportMode): Promise<Import
       await db.habits.bulkAdd(parsed.habits);
       await db.habitLogs.bulkAdd(parsed.habitLogs);
       await db.focusSessions.bulkAdd(parsed.focusSessions);
+      await db.attachments.bulkAdd(attachments);
       return;
     }
     // merge
@@ -156,6 +169,10 @@ export async function importJSON(text: string, mode: ImportMode): Promise<Import
       const cur = await db.focusSessions.get(f.id);
       if (!cur || cur.updatedAt <= f.updatedAt) await db.focusSessions.put(f);
     }
+    // Attachments never change once added: add the ones that aren't here yet.
+    for (const a of attachments) {
+      if (!(await db.attachments.get(a.id))) await db.attachments.add(a);
+    }
   });
   await ensureInbox();
   return {
@@ -164,6 +181,7 @@ export async function importJSON(text: string, mode: ImportMode): Promise<Import
     tasks: parsed.tasks.length,
     habits: parsed.habits.length,
     focusSessions: parsed.focusSessions.length,
+    attachments: attachments.length,
   };
 }
 
@@ -307,6 +325,9 @@ export function parseBackup(text: string): BackupFile {
     habits,
     habitLogs,
     focusSessions,
+    attachments: arr(obj.attachments).filter(
+      (a): a is Record<string, unknown> & BackupAttachment => typeof a.id === 'string' && typeof a.taskId === 'string' && typeof a.data === 'string',
+    ),
   };
 }
 

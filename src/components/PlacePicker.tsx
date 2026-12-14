@@ -8,13 +8,15 @@ interface Props {
   /** The chosen list ('' = none yet). */
   value: string;
   onChange: (listId: string) => void;
+  /** One row of small menus without captions (the new-task form's top bar). */
+  compact?: boolean;
 }
 
 /**
  * Location (Local / Cloud / Shared with me) → Folder → List. Choosing the
  * list is the decision; location and folder only narrow what is offered.
  */
-export function PlacePicker({ lists, folders, value, onChange }: Props) {
+export function PlacePicker({ lists, folders, value, onChange, compact }: Props) {
   const signedIn = useAuth().status === 'signedIn';
   const current = lists.find((l) => l.id === value);
   const [location, setLocation] = useState<Location>(current ? locationOf(current) : 'local');
@@ -27,7 +29,7 @@ export function PlacePicker({ lists, folders, value, onChange }: Props) {
   const inChoice = placeLists.some((l) => l.id === value);
 
   return (
-    <div className="place-grid">
+    <div className={`place-grid${compact ? ' compact' : ''}`}>
       <label className="place-cell">
         <span className="place-label">Location</span>
         <select

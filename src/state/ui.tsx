@@ -41,6 +41,7 @@ export type Dialog =
   | { kind: 'signin' }
   | { kind: 'event'; event: DeviceEvent; dayKey: string }
   | { kind: 'share'; target: 'list' | 'folder'; id: string }
+  | { kind: 'attachment'; id: string }
   | { kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void> }
   | null;
 
@@ -61,6 +62,12 @@ interface UIState {
   setView: (v: View) => void;
   selectedTaskId: string | null;
   selectTask: (id: string | null) => void;
+  /** A task just made with "open the full editor": it opens in the short "new task" form first. */
+  newTaskId: string | null;
+  /** Open a just-created task in the short form (title, notes, place, due date). */
+  openNewTask: (id: string) => void;
+  /** "More settings": switch the short form to the full editor. */
+  showFullEditor: () => void;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   theme: Theme;
@@ -133,6 +140,16 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [tab, setTabState] = useState<Tab>('tasks');
   const [view, setViewState] = useState<View>(() => readLS(LS.view, { kind: 'inbox' } as View, isView));
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [newTaskId, setNewTaskId] = useState<string | null>(null);
+  const selectTask = useCallback((id: string | null) => {
+    setSelectedTaskId(id);
+    setNewTaskId(null);
+  }, []);
+  const openNewTask = useCallback((id: string) => {
+    setSelectedTaskId(id);
+    setNewTaskId(id);
+  }, []);
+  const showFullEditor = useCallback(() => setNewTaskId(null), []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setThemeState] = useState<Theme>(() => readLS(LS.theme, 'system' as Theme, isTheme));
   const [palette, setPaletteState] = useState<Palette>(() => readLS(LS.palette, 'classic' as Palette, isPalette));
@@ -215,7 +232,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       view,
       setView,
       selectedTaskId,
-      selectTask: setSelectedTaskId,
+      selectTask,
+      newTaskId,
+      openNewTask,
+      showFullEditor,
       sidebarOpen,
       setSidebarOpen,
       theme,
@@ -232,7 +252,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
     }),
-    [selection, startSelection, toggleSelected, clearSelection, tab, setTab, view, setView, selectedTaskId, sidebarOpen, theme, setTheme, palette, setPalette, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
+    [selection, startSelection, toggleSelected, clearSelection, tab, setTab, view, setView, selectedTaskId, selectTask, newTaskId, openNewTask, showFullEditor, sidebarOpen, theme, setTheme, palette, setPalette, sortBy, setSortBy, showCompleted, setShowCompleted, dialog, closeDialog, toast, showToast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

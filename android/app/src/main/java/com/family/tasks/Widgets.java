@@ -58,8 +58,27 @@ final class Widgets {
         int medium;
         int low = Color.parseColor("#B9BEC7");
 
+        /** How see-through the widget's card is: 255 solid, 0 invisible (only the contents show). */
+        int bgAlpha = 255;
+
         static Colors of(Context c, JSONObject data) {
-            String theme = data.optString("theme", "system");
+            return of(c, data, data.optString("theme", "system"));
+        }
+
+        /**
+         * Colours for a home-screen widget: the widget's own light / dark choice
+         * (Settings → Appearance → Home-screen widgets, "app" = follow the app) and
+         * its background opacity.
+         */
+        static Colors forWidget(Context c, JSONObject data) {
+            String wtheme = data.optString("wtheme", "app");
+            Colors k = of(c, data, "light".equals(wtheme) || "dark".equals(wtheme) ? wtheme : data.optString("theme", "system"));
+            int opacity = Math.max(0, Math.min(100, data.optInt("opacity", 100)));
+            k.bgAlpha = Math.round(opacity * 255f / 100f);
+            return k;
+        }
+
+        private static Colors of(Context c, JSONObject data, String theme) {
             boolean dark;
             if ("dark".equals(theme)) dark = true;
             else if ("light".equals(theme)) dark = false;
@@ -150,7 +169,7 @@ final class Widgets {
 
     static RemoteViews build(Context c, int id, String type) {
         JSONObject data = WidgetStore.data(c);
-        Colors k = Colors.of(c, data);
+        Colors k = Colors.forWidget(c, data);
         switch (type) {
             case TYPE_FOCUS:
                 return buildFocus(c, id, data, k);
@@ -167,6 +186,12 @@ final class Widgets {
             default:
                 return buildList(c, id, type, k);
         }
+    }
+
+    /** The widget's rounded card in the theme's colour, as see-through as the user chose. */
+    static void paintBackground(RemoteViews rv, Colors k) {
+        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        rv.setInt(R.id.widget_bg, "setImageAlpha", k.bgAlpha);
     }
 
     // ---- Actions -----------------------------------------------------------------------
@@ -213,7 +238,7 @@ final class Widgets {
         String key = week ? "week" : cfg.optString("key", "inbox");
         String title = week ? "Next 7 days" : cfg.optString("title", builtinTitle(key));
 
-        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        paintBackground(rv, k);
         rv.setTextViewText(R.id.widget_title, week ? title : title + "  \u25BE");
         rv.setTextColor(R.id.widget_title, k.text);
         rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
@@ -255,7 +280,7 @@ final class Widgets {
 
     private static RemoteViews buildMatrix(Context c, int id, Colors k) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_matrix);
-        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        paintBackground(rv, k);
         rv.setTextColor(R.id.widget_title, k.text);
         rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
         rv.setTextColor(R.id.widget_add_glyph, k.accentText);
@@ -310,7 +335,7 @@ final class Widgets {
         boolean isBreak = st != null && "break".equals(st.optString("phase"));
         int base = id * 1000;
 
-        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        paintBackground(rv, k);
         rv.setTextColor(R.id.focus_label, k.muted);
         rv.setTextColor(R.id.focus_activity, k.text);
         rv.setTextColor(R.id.focus_time, k.text);
@@ -377,7 +402,7 @@ final class Widgets {
         int done = sum == null ? 0 : sum.optInt("done");
         int base = id * 1000;
 
-        rv.setInt(R.id.widget_bg, "setColorFilter", k.bg);
+        paintBackground(rv, k);
         rv.setTextColor(R.id.habit_title, k.text);
         rv.setTextColor(R.id.habit_summary, k.muted);
         rv.setTextColor(R.id.habit_empty, k.muted);

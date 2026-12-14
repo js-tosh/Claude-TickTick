@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createTask } from '../db/repo';
-import { DEFAULT_PRIORITY, NEW_TASK_TITLE, type ItemKind, type Priority } from '../db/types';
+import { DEFAULT_PRIORITY, NEW_NOTE_TITLE, NEW_TASK_TITLE, type ItemKind, type Priority } from '../db/types';
 import { useFolders, useLists } from '../hooks/useData';
 import { parseQuickAdd, resolveListRef } from '../lib/quickAdd';
 import { todayKey } from '../lib/dates';
@@ -32,7 +32,7 @@ export function QuickAdd({ listId, defaults, placeholder, kind = 'task', autoFoc
   const [busy, setBusy] = useState(false);
   const lists = useLists();
   const folders = useFolders();
-  const { showToast, selectTask } = useUI();
+  const { showToast, openNewTask } = useUI();
 
   /**
    * Create the task from the text. With `open`, the task is created even
@@ -52,7 +52,7 @@ export function QuickAdd({ listId, defaults, placeholder, kind = 'task', autoFoc
     }
     if (!title) {
       if (!open) return;
-      title = kind === 'note' ? 'New note' : NEW_TASK_TITLE;
+      title = kind === 'note' ? NEW_NOTE_TITLE : NEW_TASK_TITLE;
     }
     setBusy(true);
     try {
@@ -76,7 +76,8 @@ export function QuickAdd({ listId, defaults, placeholder, kind = 'task', autoFoc
       setText('');
       if (open) {
         onOpened?.();
-        selectTask(task.id);
+        // The short "new task" form first; "More settings" there opens everything.
+        openNewTask(task.id);
       } else {
         onAdded?.();
       }
