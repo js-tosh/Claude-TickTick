@@ -11,7 +11,7 @@ import { isInkDoc } from '../lib/ink';
 export async function addAttachments(taskId: string, files: PreparedFile[]): Promise<Attachment[]> {
   const createdAt = Date.now();
   const rows: Attachment[] = files.map((f, i) => ({
-    id: newId(),
+    id: f.id ?? newId(),
     taskId,
     name: f.name,
     type: f.type,

@@ -24,4 +24,6 @@
     <string name="widget_focusstats_description">Focus time today and this week, by day and by activity.</string>
     <string name="widget_habitring_name">Habit check-in</string>
     <string name="widget_habitring_description">One habit as a ring: today\'s progress, streak and the last 7 days. Tap to check in.</string>
+    <string name="widget_ink_name">Handwriting</string>
+    <string name="widget_ink_description">Write a task by hand with the S Pen or a finger, straight from the home screen.</string>
 </resources>

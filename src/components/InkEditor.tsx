@@ -12,6 +12,7 @@ import {
   HIGHLIGHT_COLORS,
   HIGHLIGHT_SIZE,
   INK_COLORS,
+  inkFileName,
   inkPoint,
   newInkDoc,
   PAGE_H,
@@ -57,12 +58,6 @@ interface Reader {
   stage: ReadStage | 'done' | 'error';
   text: string;
   error?: string;
-}
-
-/** A name for a new page: "Handwriting 2026-12-14 16.40.png". */
-export function inkFileName(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `Handwriting ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.png`;
 }
 
 async function renderPng(doc: InkDoc): Promise<ArrayBuffer> {

@@ -53,3 +53,37 @@ describe('the + on a widget', () => {
     }
   });
 });
+
+const infos = import.meta.glob('../android/app/src/main/res/xml/widget_*_info.xml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const lightPictures = Object.keys(import.meta.glob('../android/app/src/main/res/drawable-nodpi/*.png'));
+const darkPictures = Object.keys(import.meta.glob('../android/app/src/main/res/drawable-night-nodpi/*.png'));
+
+describe('the widget picker', () => {
+  for (const [path, xml] of Object.entries(infos)) {
+    const name = path.split('/').pop()!;
+    it(`${name} shows a picture, light and dark`, () => {
+      const picture = /android:previewImage="@drawable\/(\w+)"/.exec(xml)?.[1];
+      expect(picture).toBeTruthy();
+      expect(lightPictures.some((p) => p.endsWith(`/${picture}.png`))).toBe(true);
+      expect(darkPictures.some((p) => p.endsWith(`/${picture}.png`))).toBe(true);
+    });
+  }
+});
+
+describe('the handwriting widget', () => {
+  it('is declared and opens the quick-add window in handwriting mode', () => {
+    expect(manifest).toContain('android:name=".InkWidgetProvider"');
+    expect(manifest).toContain('@xml/widget_ink_info');
+    expect(source('InkWidgetProvider')).toContain('Widgets.TYPE_INK');
+    expect(source('Widgets')).toContain('refresh(c, m, InkWidgetProvider.class, TYPE_INK)');
+    expect(source('Widgets')).toContain('i.putExtra(QuickAddActivity.EXTRA_INK, true)');
+    for (const icon of ['pen', 'eraser', 'undo', 'clear']) expect(source('QuickAddActivity')).toContain(`R.drawable.ic_qa_${icon}`);
+  });
+
+  it('leaves its pages where the app looks for them', async () => {
+    const { INK_INBOX } = await import('./lib/inkInbox');
+    expect(source('QuickAddActivity')).toContain(`INK_INBOX = "${INK_INBOX}"`);
+    expect(source('QuickAddActivity')).toContain('id + ".json"');
+    expect(source('QuickAddActivity')).toContain('id + ".png"');
+  });
+});

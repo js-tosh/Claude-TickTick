@@ -38,6 +38,7 @@ final class Widgets {
     static final String TYPE_TIMELINE = "timeline";
     static final String TYPE_FOCUS_STATS = "focusstats";
     static final String TYPE_HABIT_RING = "habitring";
+    static final String TYPE_INK = "ink";
 
     private static final int HABIT_ROWS = 4;
 
@@ -57,6 +58,9 @@ final class Widgets {
         int high = Color.parseColor("#F5A623");
         int medium;
         int low = Color.parseColor("#B9BEC7");
+        /** The handwriting widget: a soft tint of the accent, with a dark pen on it. */
+        int soft;
+        int softText;
 
         /** How see-through the widget's card is: 255 solid, 0 invisible (only the contents show). */
         int bgAlpha = 255;
@@ -103,6 +107,13 @@ final class Widgets {
                 k.accent = Color.parseColor("#4772FA"); k.accentText = Color.WHITE; k.track = Color.parseColor("#F0F2F5");
                 k.medium = Color.parseColor("#4772FA");
             }
+            if (mellow) {
+                k.soft = Color.parseColor("#DCEFE4");
+                k.softText = Color.parseColor("#14211B");
+            } else {
+                k.soft = Color.parseColor("#DEE6FF");
+                k.softText = Color.parseColor("#1C2B5E");
+            }
             return k;
         }
 
@@ -130,6 +141,7 @@ final class Widgets {
             refresh(c, m, TimelineWidgetProvider.class, TYPE_TIMELINE);
             refresh(c, m, FocusStatsWidgetProvider.class, TYPE_FOCUS_STATS);
             refresh(c, m, HabitRingWidgetProvider.class, TYPE_HABIT_RING);
+            refresh(c, m, InkWidgetProvider.class, TYPE_INK);
         } catch (Exception ignored) {
             // Widgets are a convenience; never let one crash the app.
         }
@@ -177,6 +189,8 @@ final class Widgets {
                 return buildHabits(c, id, data, k);
             case TYPE_MATRIX:
                 return buildMatrix(c, id, k);
+            case TYPE_INK:
+                return buildInk(c, id, k);
             case TYPE_CAL_MONTH:
             case TYPE_CAL_WEEK:
             case TYPE_TIMELINE:
@@ -218,6 +232,26 @@ final class Widgets {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         return PendingIntent.getActivity(c, requestCode, i, flags);
+    }
+
+    /** The handwriting widget: the same small window, with a writing pad instead of the keyboard. */
+    static PendingIntent quickAddInk(Context c, int requestCode) {
+        Intent i = new Intent(c, QuickAddActivity.class).setAction("com.family.tasks.QUICK_ADD_INK:" + requestCode);
+        i.putExtra(QuickAddActivity.EXTRA_INK, true);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getActivity(c, requestCode, i, flags);
+    }
+
+    // ---- Handwriting: one big button --------------------------------------------------------
+
+    private static RemoteViews buildInk(Context c, int id, Colors k) {
+        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_ink);
+        rv.setInt(R.id.widget_bg, "setColorFilter", k.soft);
+        rv.setInt(R.id.widget_bg, "setImageAlpha", k.bgAlpha);
+        rv.setInt(R.id.ink_icon, "setColorFilter", k.softText);
+        rv.setOnClickPendingIntent(R.id.ink_root, quickAddInk(c, id * 1000 + 1));
+        return rv;
     }
 
     // ---- Task list widgets (a chosen view, and the next 7 days) -----------------------------

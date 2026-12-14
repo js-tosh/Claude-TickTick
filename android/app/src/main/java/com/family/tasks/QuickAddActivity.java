@@ -37,7 +37,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.TimePicker;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -54,6 +58,10 @@ public class QuickAddActivity extends Activity {
     /** Extras: the list to start in, and whether to start with today as the due date. */
     static final String EXTRA_LIST = "listId";
     static final String EXTRA_DUE_TODAY = "dueToday";
+    /** Write the task by hand instead of typing it (the handwriting widget). */
+    static final String EXTRA_INK = "ink";
+    /** Where handwritten tasks' pages wait for the app (src/lib/inkInbox.ts picks them up). */
+    static final String INK_INBOX = "ink-inbox";
 
     private Widgets.Colors k;
     private JSONArray lists;
@@ -80,6 +88,17 @@ public class QuickAddActivity extends Activity {
     private FrameLayout root;
     private LinearLayout card;
 
+    // Handwriting mode.
+    private boolean inkMode;
+    private InkPadView pad;
+    private ImageView penTool;
+    private ImageView eraserTool;
+    private ImageView undoTool;
+    private ImageView clearTool;
+    private TextView fingersChip;
+    private TextView inkHeading;
+    private boolean sending;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -101,7 +120,15 @@ public class QuickAddActivity extends Activity {
         listId = listName(wanted) != null && !isReadOnly(wanted) ? wanted : inboxId;
         if (listId.isEmpty()) listId = lists.optJSONObject(0).optString("id");
         if (getIntent().getBooleanExtra(EXTRA_DUE_TODAY, false)) dueDate = TaskDates.key(Calendar.getInstance());
+        inkMode = getIntent().getBooleanExtra(EXTRA_INK, false);
 
+        if (inkMode) {
+            // Nothing to type: no keyboard.
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+            buildUi();
+            refresh();
+            return;
+        }
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         buildUi();
         refresh();
@@ -129,6 +156,40 @@ public class QuickAddActivity extends Activity {
         overridePendingTransition(0, 0);
     }
 
+    /** Back, or a tap outside the window: close it, but ask first rather than lose handwriting. */
+    private void leave() {
+        if (inkMode && pad != null && !pad.isEmpty() && !sending) {
+            new android.app.AlertDialog.Builder(this, pickerTheme())
+                .setMessage("Discard your writing?")
+                .setPositiveButton("Discard", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        finish();
+                    }
+                })
+                .setNegativeButton("Keep writing", null)
+                .show();
+            return;
+        }
+        finish();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        leave();
+    }
+
+    /** The other widget was tapped while this window was open (typing vs. handwriting): start over in that mode. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_INK, false) != inkMode) {
+            setIntent(intent);
+            recreate();
+        }
+    }
+
     // ---- The window --------------------------------------------------------------------
 
     private void buildUi() {
@@ -137,7 +198,7 @@ public class QuickAddActivity extends Activity {
         root.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                finish();
+                leave();
             }
         });
 
@@ -161,44 +222,8 @@ public class QuickAddActivity extends Activity {
             }
         });
 
-        title = new EditText(this);
-        title.setHint("What would you like to do?");
-        title.setHintTextColor(k.muted);
-        title.setTextColor(k.text);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setBackground(null);
-        title.setPadding(0, dp(6), dp(6), dp(6));
-        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        title.setImeOptions(EditorInfo.IME_ACTION_NEXT);
-        title.setHorizontallyScrolling(false);
-        title.setMaxLines(4);
-        title.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int a, int b, int c) {}
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                refresh();
-            }
-        });
-        card.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        notes = new EditText(this);
-        notes.setHint("Description");
-        notes.setHintTextColor(k.muted);
-        notes.setTextColor(k.text);
-        notes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        notes.setBackground(null);
-        notes.setPadding(0, dp(6), dp(6), dp(6));
-        notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        notes.setGravity(Gravity.TOP | Gravity.START);
-        notes.setMinLines(3);
-        notes.setMaxLines(6);
-        card.addView(notes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (inkMode) buildInkArea();
+        else buildTypingArea();
 
         // The toolbar: due date, priority flag, where it goes, and send.
         LinearLayout bar = new LinearLayout(this);
@@ -249,6 +274,138 @@ public class QuickAddActivity extends Activity {
         setContentView(root);
     }
 
+    /** Title and description boxes (the + widgets). */
+    private void buildTypingArea() {
+        title = new EditText(this);
+        title.setHint("What would you like to do?");
+        title.setHintTextColor(k.muted);
+        title.setTextColor(k.text);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setBackground(null);
+        title.setPadding(0, dp(6), dp(6), dp(6));
+        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        title.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        title.setHorizontallyScrolling(false);
+        title.setMaxLines(4);
+        title.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                refresh();
+            }
+        });
+        card.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        notes = new EditText(this);
+        notes.setHint("Description");
+        notes.setHintTextColor(k.muted);
+        notes.setTextColor(k.text);
+        notes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        notes.setBackground(null);
+        notes.setPadding(0, dp(6), dp(6), dp(6));
+        notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        notes.setGravity(Gravity.TOP | Gravity.START);
+        notes.setMinLines(3);
+        notes.setMaxLines(6);
+        card.addView(notes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** A writing pad and its tools (the handwriting widget). */
+    private void buildInkArea() {
+        card.setPadding(dp(12), dp(8), dp(10), dp(8));
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(0, 0, 0, dp(6));
+
+        penTool = toolButton(R.drawable.ic_qa_pen, "Pen", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pad.setEraser(false);
+                refresh();
+            }
+        });
+        tools.addView(penTool, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        eraserTool = toolButton(R.drawable.ic_qa_eraser, "Eraser", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pad.setEraser(true);
+                refresh();
+            }
+        });
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(dp(40), dp(40));
+        ep.leftMargin = dp(4);
+        tools.addView(eraserTool, ep);
+
+        TextView heading = new TextView(this);
+        inkHeading = heading;
+        heading.setText("Write it by hand");
+        heading.setTextColor(k.muted);
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        heading.setSingleLine(true);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        hp.leftMargin = dp(10);
+        tools.addView(heading, hp);
+
+        fingersChip = new TextView(this);
+        fingersChip.setText("Fingers draw");
+        fingersChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        fingersChip.setPadding(dp(10), dp(6), dp(10), dp(6));
+        fingersChip.setVisibility(View.GONE);
+        fingersChip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pad.setFingersDraw(!pad.fingersDraw());
+                refresh();
+            }
+        });
+        tools.addView(fingersChip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        undoTool = toolButton(R.drawable.ic_qa_undo, "Undo", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pad.undo();
+            }
+        });
+        tools.addView(undoTool, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        clearTool = toolButton(R.drawable.ic_qa_clear, "Clear the page", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pad.clear();
+            }
+        });
+        tools.addView(clearTool, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        card.addView(tools, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        pad = new InkPadView(this);
+        pad.setPlaceholder("Write your task here");
+        pad.setContentDescription("Writing pad");
+        pad.setListener(new InkPadView.Listener() {
+            @Override
+            public void onInkChanged() {
+                refresh();
+            }
+        });
+        int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.48f);
+        card.addView(pad, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
+    }
+
+    private ImageView toolButton(int res, String description, View.OnClickListener l) {
+        ImageView v = icon(res);
+        v.setScaleType(ImageView.ScaleType.CENTER);
+        v.setContentDescription(description);
+        v.setClickable(true);
+        v.setOnClickListener(l);
+        return v;
+    }
+
     /** Redraw the toolbar from what is chosen. */
     private void refresh() {
         boolean dated = dueDate != null;
@@ -263,27 +420,57 @@ public class QuickAddActivity extends Activity {
         listIcon.setImageResource(inbox ? R.drawable.ic_qa_inbox : R.drawable.ic_qa_list);
         tint(listIcon, k.accent);
         listText.setTextColor(k.accent);
+        if (inkMode) {
+            boolean erasing = pad.isEraser();
+            tint(penTool, erasing ? k.muted : k.accent);
+            penTool.setBackground(erasing ? null : rounded(k.track, 10));
+            tint(eraserTool, erasing ? k.accent : k.muted);
+            eraserTool.setBackground(erasing ? rounded(k.track, 10) : null);
+            tint(undoTool, pad.canUndo() ? k.text : withAlpha(k.muted, 110));
+            tint(clearTool, pad.isEmpty() ? withAlpha(k.muted, 110) : k.text);
+            fingersChip.setVisibility(pad.stylusSeen() ? View.VISIBLE : View.GONE);
+            boolean fingers = pad.fingersDraw();
+            fingersChip.setTextColor(fingers ? k.accent : k.muted);
+            fingersChip.setBackground(rounded(fingers ? k.track : Color.TRANSPARENT, 14));
+            tint(sendIcon, pad.isEmpty() || sending ? k.muted : k.accent);
+            inkHeading.setText(sending ? "Adding…" : "Write it by hand");
+            return;
+        }
         tint(sendIcon, title.getText().toString().trim().isEmpty() ? k.muted : k.accent);
     }
 
+    private static int withAlpha(int color, int alpha) {
+        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    /** The new task as the app receives it (QueuedNewTask in src/lib/focusAlarmPlugin.ts). */
+    private JSONObject taskJson(String id, String text, String description) throws Exception {
+        JSONObject task = new JSONObject();
+        task.put("id", id);
+        task.put("listId", listId);
+        task.put("title", text);
+        task.put("notes", description);
+        task.put("dueDate", dueDate == null ? JSONObject.NULL : dueDate);
+        task.put("dueTime", dueDate == null || dueTime == null ? JSONObject.NULL : dueTime);
+        task.put("priority", priority);
+        boolean ring = dueDate != null && remind;
+        task.put("reminderMinutes", ring ? (Object) 0 : JSONObject.NULL);
+        task.put("reminderTime", ring && dueTime == null ? TaskDates.ALL_DAY_REMINDER_TIME : JSONObject.NULL);
+        return task;
+    }
+
     private void add() {
+        if (inkMode) {
+            addInk();
+            return;
+        }
         String text = title.getText().toString().trim();
         if (text.isEmpty()) {
             title.requestFocus();
             return;
         }
         try {
-            JSONObject task = new JSONObject();
-            task.put("id", UUID.randomUUID().toString());
-            task.put("listId", listId);
-            task.put("title", text);
-            task.put("notes", notes.getText().toString().trim());
-            task.put("dueDate", dueDate == null ? JSONObject.NULL : dueDate);
-            task.put("dueTime", dueDate == null || dueTime == null ? JSONObject.NULL : dueTime);
-            task.put("priority", priority);
-            boolean ring = dueDate != null && remind;
-            task.put("reminderMinutes", ring ? (Object) 0 : JSONObject.NULL);
-            task.put("reminderTime", ring && dueTime == null ? TaskDates.ALL_DAY_REMINDER_TIME : JSONObject.NULL);
+            JSONObject task = taskJson(UUID.randomUUID().toString(), text, notes.getText().toString().trim());
             NotificationActions.createFromWidget(getApplicationContext(), task);
             String where = listName(listId);
             Toast.makeText(this, "Added to " + (where == null ? "Inbox" : where), Toast.LENGTH_SHORT).show();
@@ -291,6 +478,63 @@ public class QuickAddActivity extends Activity {
             Toast.makeText(this, "Could not add the task", Toast.LENGTH_SHORT).show();
         }
         hideKeyboard();
+        finish();
+    }
+
+    /**
+     * A handwritten task: its title is read from the writing (when the language's
+     * handwriting pack is already on the phone), and the page itself goes with it.
+     */
+    private void addInk() {
+        if (sending || pad == null || pad.isEmpty()) return;
+        sending = true;
+        refresh();
+        final String id = UUID.randomUUID().toString();
+        String lang = WidgetStore.data(this).optString("inkLang", "en-US");
+        List<InkRecognizer.Line> lines = InkRecognizer.lines(pad.strokes(), InkPadView.PAGE_W);
+        InkRecognizer.readIfReady(lang, lines, 4000, new InkRecognizer.Done() {
+            @Override
+            public void done(List<String> texts, Exception error) {
+                finishInk(id, texts);
+            }
+        });
+    }
+
+    private void finishInk(String id, List<String> texts) {
+        List<String> found = new ArrayList<>();
+        if (texts != null) for (String t : texts) if (t != null && !t.trim().isEmpty()) found.add(t.trim());
+        boolean read = !found.isEmpty();
+        String text = read ? found.get(0) : "Handwritten task";
+        if (text.length() > 200) text = text.substring(0, 200);
+        String description = found.size() > 1 ? TextUtils.join("\n", found.subList(1, found.size())) : "";
+        try {
+            File dir = new File(getFilesDir(), INK_INBOX);
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("no folder");
+            FileOutputStream png = new FileOutputStream(new File(dir, id + ".png"));
+            try {
+                pad.writePng(png);
+            } finally {
+                InkPadView.closeQuietly(png);
+            }
+            // The strokes last, under their final name only when complete: the app looks for the .json.
+            File part = new File(dir, id + ".json.part");
+            FileOutputStream json = new FileOutputStream(part);
+            try {
+                json.write(pad.toJson().toString().getBytes("UTF-8"));
+            } finally {
+                InkPadView.closeQuietly(json);
+            }
+            if (!part.renameTo(new File(dir, id + ".json"))) throw new Exception("not saved");
+            NotificationActions.createFromWidget(getApplicationContext(), taskJson(id, text, description));
+            String where = listName(listId);
+            Toast.makeText(
+                this,
+                read ? "Added: " + text : "Added to " + (where == null ? "Inbox" : where) + ". Open it in the app to turn the writing into text.",
+                Toast.LENGTH_LONG
+            ).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not add the task", Toast.LENGTH_SHORT).show();
+        }
         finish();
     }
 

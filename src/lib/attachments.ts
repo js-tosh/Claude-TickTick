@@ -13,6 +13,8 @@ export const MAX_IMAGE_SIDE = 2560;
 const KEEP_IMAGE_BYTES = 1.5 * 1024 * 1024;
 
 export interface PreparedFile {
+  /** Only when the id must be known beforehand (a page written in the handwriting popup). */
+  id?: string;
   name: string;
   type: string;
   data: ArrayBuffer;

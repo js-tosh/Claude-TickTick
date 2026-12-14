@@ -54,6 +54,12 @@ const HIGHLIGHT_ALPHA = 0.38;
 const PAPER = '#ffffff';
 const RULE = '#dbe3ec';
 
+/** A name for a page: "Handwriting 2026-12-14 16.40.png". */
+export function inkFileName(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `Handwriting ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.png`;
+}
+
 export function newInkDoc(lined = true): InkDoc {
   return { v: 1, width: PAGE_W, height: PAGE_H, lined, strokes: [] };
 }

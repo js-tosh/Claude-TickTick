@@ -14,6 +14,7 @@ import { isNative } from '../lib/platform';
 import { isEventId } from '../lib/eventReminders';
 import { snoozeEventReminder } from './eventReminders';
 import { applyFocusButtonPresses } from './focusTimer';
+import { importInkInbox } from '../lib/inkInbox';
 
 let running: Promise<void> | null = null;
 
@@ -21,7 +22,13 @@ let running: Promise<void> | null = null;
 export function applyQueuedActions(): Promise<boolean> {
   if (!isNative) return Promise.resolve(false);
   // One at a time; a call while one runs is picked up by a second pass.
-  const run = (running ?? Promise.resolve()).then(drain, drain);
+  const run = (running ?? Promise.resolve())
+    .then(drain, drain)
+    // Pages written in the handwriting popup join their tasks once those are here.
+    .then(async (changed) => {
+      await importInkInbox().catch(() => 0);
+      return changed;
+    });
   running = run.then(() => undefined, () => undefined);
   return run;
 }

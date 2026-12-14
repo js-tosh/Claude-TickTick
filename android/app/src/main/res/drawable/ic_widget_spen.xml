@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stylus (like an S Pen) writing a line: the handwriting widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <group
+        android:pivotX="24"
+        android:pivotY="24"
+        android:rotation="45">
+        <!-- slim body -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M22,3h4a1.5,1.5 0,0 1,1.5 1.5v28h-7V4.5a1.5,1.5 0,0 1,1.5 -1.5z" />
+        <!-- side button, cut out -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.85"
+            android:pathData="M23.3,9.5h1.4a0.6,0.6 0,0 1,0.6 0.6v4.8a0.6,0.6 0,0 1,-0.6 0.6h-1.4a0.6,0.6 0,0 1,-0.6 -0.6v-4.8a0.6,0.6 0,0 1,0.6 -0.6z" />
+        <!-- tapered tip and fine nib -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M20.5,33.5h7l-2.6,7h-1.8z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M23.5,41.3h1l-0.3,2.4h-0.4z" />
+    </group>
+    <!-- the line it writes -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5,41c3,-4 5,-4 6,-1.5s3,2.5 5,-1.5" />
+</vector>

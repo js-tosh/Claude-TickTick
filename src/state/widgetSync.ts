@@ -10,6 +10,7 @@ import { addDaysKey } from '../lib/dates';
 import { FocusAlarm } from '../lib/focusAlarmPlugin';
 import { isNative } from '../lib/platform';
 import { buildWidgetData } from '../lib/widgetData';
+import { INK_LANGUAGES } from '../lib/handwriting';
 import { useToday } from '../hooks/useToday';
 import { useSettings } from './settings';
 import { getFocusSnapshot } from './focusTimer';
@@ -18,7 +19,7 @@ import { useUI } from './ui';
 export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefined, folders: Folder[] | undefined) {
   const today = useToday();
   const { palette, theme } = useUI();
-  const { focusMin, widgetOpacity, widgetTheme } = useSettings();
+  const { focusMin, widgetOpacity, widgetTheme, inkLanguage } = useSettings();
   const habits = useLiveQuery(() => db.habits.toArray(), []);
   const logs = useLiveQuery(() => db.habitLogs.where('date').aboveOrEqual(addDaysKey(today, -7)).toArray(), [today]);
   const sessions = useLiveQuery(() => db.focusSessions.where('startedAt').aboveOrEqual(Date.now() - 8 * 86_400_000).toArray(), [today]);
@@ -39,6 +40,7 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
       theme,
       widgetTheme,
       widgetOpacity,
+      inkLang: INK_LANGUAGES.find((l) => l.id === inkLanguage)?.tag,
       focusMin,
       lastActivity: getFocusSnapshot().lastActivity || lastActivity || '',
     });
@@ -49,7 +51,7 @@ export function useWidgetSync(tasks: Task[] | undefined, lists: List[] | undefin
       void FocusAlarm.setWidgetData({ json }).catch(() => undefined);
     }, 700);
     return () => clearTimeout(t);
-  }, [tasks, lists, folders, habits, logs, sessions, today, palette, theme, widgetTheme, widgetOpacity, focusMin, lastActivity]);
+  }, [tasks, lists, folders, habits, logs, sessions, today, palette, theme, widgetTheme, widgetOpacity, inkLanguage, focusMin, lastActivity]);
 }
 
 let lastSent = '';

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The handwriting widget: a rounded square with a stylus; tap to write a task by hand. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ink_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="Write a task by hand">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_round" />
+
+    <ImageView
+        android:id="@+id/ink_icon"
+        android:layout_width="60dp"
+        android:layout_height="60dp"
+        android:layout_gravity="center"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_widget_spen" />
+</FrameLayout>

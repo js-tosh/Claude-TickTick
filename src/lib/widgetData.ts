@@ -76,6 +76,8 @@ export interface WidgetData {
   wtheme: 'app' | 'light' | 'dark';
   /** Widget background opacity, 0 (see-through) to 100 (solid). */
   opacity: number;
+  /** Language the handwriting popup reads writing in (a language tag such as es-ES). */
+  inkLang: string;
   today: string;
   /** `ro`: shared with me to view only, so nothing can be added to it. */
   lists: { id: string; name: string; folderId: string | null; location: string; isInbox: boolean; ro?: boolean }[];
@@ -113,6 +115,8 @@ export interface WidgetInput {
   widgetTheme?: 'app' | 'light' | 'dark';
   /** Widget background opacity 0–100; default 100 (solid). */
   widgetOpacity?: number;
+  /** Handwriting language tag; default en-US. */
+  inkLang?: string;
   focusMin: number;
   lastActivity: string;
   /** For "Today", "Tomorrow" in due labels (a parameter so tests need no clock). */
@@ -243,6 +247,7 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     theme: input.theme,
     wtheme: input.widgetTheme ?? 'app',
     opacity: input.widgetOpacity ?? 100,
+    inkLang: input.inkLang ?? 'en-US',
     today,
     lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
     folders: input.folders.map((f) => ({ id: f.id, name: f.name, location: locationOf(f) })),

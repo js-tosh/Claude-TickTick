@@ -53,7 +53,7 @@ vibration, the lock screen and Do Not Disturb.
 
 ### Home-screen widgets
 
-Long-press the home screen → **Widgets** → **Just Task-it**. Ten widgets:
+Long-press the home screen → **Widgets** → **Just Task-it**. Eleven widgets:
 
 - **Tasks**: any view, folder or list. Tap the title for **Choose List**
   (Local, Cloud and Shared with me; folders open with the arrow). Tasks are
@@ -82,6 +82,15 @@ Long-press the home screen → **Widgets** → **Just Task-it**. Ten widgets:
 
 The widgets work with the app closed. What you tick or check in on a widget is
 saved the next time the app opens (it is shown on the widget straight away).
+
+- **Handwriting**: a big S Pen button (2×2). It opens the same small window as
+  the **+**, with a writing pad instead of the keyboard: write the task with the
+  S Pen or a finger, pick the date, flag and list, and send. If the handwriting
+  language pack is already on the phone (see Handwriting below), the task's
+  title is read from what you wrote; otherwise it is called "Handwritten task"
+  and **To text** in the app reads it later. The page is attached to the task.
+
+Each widget shows a picture of itself in the widget list (light or dark, like the phone).
 
 **Settings → Appearance → Home-screen widgets** sets how see-through the widgets'
 background is (from solid down to fully see-through) and whether they are light,
