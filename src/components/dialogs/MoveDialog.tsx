@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { moveLists, moveTasks } from '../../db/repo';
-import { locationOf, type Folder, type List } from '../../db/types';
+import { placeOf, type Folder, type List } from '../../db/types';
 import { useUI } from '../../state/ui';
 import { Modal } from '../Modal';
 import { PlacePicker } from '../PlacePicker';
@@ -50,9 +50,11 @@ export function MoveTasksDialog({ ids, lists, folders }: { ids: string[]; lists:
 export function MoveListsDialog({ ids, lists, folders }: { ids: string[]; lists: List[]; folders: Folder[] }) {
   const { closeDialog, clearSelection, showToast } = useUI();
   const picked = lists.filter((l) => ids.includes(l.id));
-  const places = new Set(picked.map((l) => locationOf(l)));
-  const place = picked[0] ? locationOf(picked[0]) : 'local';
-  const options = folders.filter((f) => locationOf(f) === place);
+  const places = new Set(picked.map((l) => placeOf(l)));
+  const place = picked[0] ? placeOf(picked[0]) : 'local';
+  // My lists go into my folders. A list shared with me can also go into a folder shared with me.
+  const onlyTheirs = picked.every((l) => !!l.access);
+  const options = folders.filter((f) => placeOf(f) === place && (onlyTheirs || !f.access));
   const [folderId, setFolderId] = useState('');
   const [busy, setBusy] = useState(false);
   const mixed = places.size > 1;
@@ -87,8 +89,10 @@ export function MoveListsDialog({ ids, lists, folders }: { ids: string[]; lists:
       }
     >
       {mixed ? (
-        <p className="muted">These lists are in different places (Local, Cloud, Shared). Pick lists from one place at a time to move them into a folder.</p>
+        <p className="muted">These lists are in different places (Local and Cloud). Pick lists from one place at a time to move them into a folder.</p>
       ) : (
+        <>
+        {onlyTheirs && <p className="muted small">Lists shared with you stay where their owner keeps them on their phone; this only changes where they sit on yours.</p>}
         <label className="field">
           <span className="field-label">Folder</span>
           <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
@@ -100,6 +104,7 @@ export function MoveListsDialog({ ids, lists, folders }: { ids: string[]; lists:
             ))}
           </select>
         </label>
+        </>
       )}
     </Modal>
   );

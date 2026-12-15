@@ -8,7 +8,7 @@ The app has four tabs along the bottom:
 
 | Tab | What it does |
 |---|---|
-| **Tasks** | Folders → lists → tasks → subtasks. Inbox, Today, Next 7 Days, All, Completed, tags, search. Due date and time, priority, notes, repeat. Priorities Urgent, High, Medium and Low (the default). Quick-add shortcuts such as `Pay rent tomorrow 3pm !urgent #home @Work` (`@` sends the task to a list or folder by name; a time also sets a reminder); the ⤢ button next to the box creates the task and opens a short **new task** form: where it goes (Location → Folder → List) at the top, the title and notes, and at the bottom **Due date** (picking it also sets the reminder, at the due time or at 9:00 on the day for an all-day task), a paperclip for attachments and **More settings** for everything else. A new task left completely empty is dropped when you go back. Reminders: a notification at the due time or up to a day before, with Mark done and Snooze buttons; all-day tasks can remind at a chosen time. If the task is still not done 15 minutes later, a follow-up asks "Snooze it?" (15 minutes, 30 minutes, 1 hour or 1 day) and asks again up to two more times, 15 minutes apart, until you mark it done or snooze it. **Long-press** a task or a list to select several (tap to add more), then **Move to…** or **Delete**; on a phone you can **swipe right from the left side** of the screen to open the lists panel. A soft *ting* plays when you complete a task (Settings → Appearance turns it off). On phones the floating + button opens the quick-add bar, with a **Task / Note** switch. **Notes** have a title and a page of text (with the same dates and reminders) instead of a checkbox. The side panel has three places for lists: **Local** (on this phone), **Cloud** and **Shared with me** (coming with sign-in, see [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)); a task's **Move to** picks Location → Folder → List. |
+| **Tasks** | Folders → lists → tasks → subtasks. Inbox, Today, Next 7 Days, All, Completed, tags, search. Due date and time, priority, notes, repeat. Priorities Urgent, High, Medium and Low (the default). Quick-add shortcuts such as `Pay rent tomorrow 3pm !urgent #home @Work` (`@` sends the task to a list or folder by name; a time also sets a reminder); the ⤢ button next to the box creates the task and opens a short **new task** form: where it goes (Location → Folder → List) at the top, the title and notes, and at the bottom **Due date** (picking it also sets the reminder, at the due time or at 9:00 on the day for an all-day task), a paperclip for attachments and **More settings** for everything else. A new task left completely empty is dropped when you go back. Reminders: a notification at the due time or up to a day before, with Mark done and Snooze buttons; all-day tasks can remind at a chosen time. If the task is still not done 15 minutes later, a follow-up asks "Snooze it?" (15 minutes, 30 minutes, 1 hour or 1 day) and asks again up to two more times, 15 minutes apart, until you mark it done or snooze it. **Long-press** a task or a list to select several (tap to add more), then **Move to…** or **Delete**; on a phone you can **swipe right from the left side** of the screen to open the lists panel. A soft *ting* plays when you complete a task (Settings → Appearance turns it off). On phones the floating + button opens the quick-add bar, with a **Task / Note** switch. **Notes** have a title and a page of text (with the same dates and reminders) instead of a checkbox. The side panel has two places for lists: **Local** (on this phone) and **Cloud** (your account, with the lists people share with you; needs sign-in, see [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)); a task's **Move to** picks Location → Folder → List. |
 | **Matrix** | Eisenhower matrix: four quadrants, one per priority: Urgent, High, Medium and Low. Tap a task to edit it, tick it off in place, or use the quadrant's + to add one with that priority. |
 | **Calendar** | Month, week and day views of every task with a due date. Tap a day to see it or add a task on it; tap a task to edit it. |
 | **Focus** | Name what you're working on and press **Focus**: a focus block (15, 20, 25 or 30 minutes, set with the gear icon), then an alarm. The break only starts when you tap **Start break**, or tap **Skip break** to go straight into the next block (both in the app and on the notification). Each alarm rings 3 times, then repeats every 5 minutes until you continue; nothing counts while it waits. Same at the end of the break, except that the break keeps counting until you start focusing. **Schedule session** picks a total length in 45-minute steps and ends on its own. Every session asks for a 1–5 usefulness rating and is kept in the history, with totals per activity. Tap a session in the history for its total focus and break time, and how many breaks were done in the 5 minutes, went over (and by how much), or were skipped. The gear icon (or **Settings → Notifications & sounds**) picks the alarm sound from the phone's sounds. |
@@ -56,13 +56,13 @@ vibration, the lock screen and Do Not Disturb.
 Long-press the home screen → **Widgets** → **Just Task-it**. Eleven widgets:
 
 - **Tasks**: any view, folder or list. Tap the title for **Choose List**
-  (Local, Cloud and Shared with me; folders open with the arrow). Tasks are
+  (Local and Cloud; folders open with the arrow). Tasks are
   grouped under day headings; **+** opens quick add; the circle completes a task.
 - **Quick add**: the **+** on a widget opens a small window over the home screen
   (the app doesn't open). Type the task and a description, then use the icons:
   📅 **due date** (Today / Tomorrow / Next Mon / any date, an optional time, and a
   **Remind me at the due time** check mark), 🚩 **priority** (Urgent, High, Medium,
-  Low), and the list name to pick **where it goes**: Local, Cloud or Shared with me,
+  Low), and the list name to pick **where it goes**: Local or Cloud,
   then the folder and list. A Today or Next 7 days widget starts with today as the
   due date, and a list widget starts in that list. The task shows in the widgets
   at once and its reminder is already set; the app adds it to its own data the
@@ -196,8 +196,14 @@ ones such as holidays or someone else's, and any other account. Allow the
 
 ## Sharing lists and folders
 
+The side panel has two places: **Local** (this phone only) and **Cloud** (your
+account). Lists and folders people share with you are in **Cloud** too. Anything
+shared shows a small **+N** after its name: how many other people are on it.
+
 Put a list or folder in **Cloud**, then **⋯ → Share…** (or the list's ⋯ menu at the
-top of the screen).
+top of the screen). Everything in a shared list is shared: its tasks, notes and
+subtasks. Sharing a **folder** shares every list in it, including lists added later,
+so you can work in the same folder.
 
 - **Invite by email**: type an address, choose **Can edit** or **Can view**, and tap
   Invite. Your email app opens with the invitation written and addressed; send it.
@@ -205,14 +211,29 @@ top of the screen).
 - The person signs in with that address (creating an account if needed), confirms
   the address once, and accepts the invitation at the top of the side panel. Until
   they sign up, the invitation simply waits.
-- Their copy appears under **Shared with me**. **Can edit** lets them add, change,
-  tick off and delete tasks and notes; **Can view** only lets them look.
+- **Can edit** lets them add, change, tick off and delete tasks and notes; **Can
+  view** only lets them look.
+- A list shared on its own sits in the folder its owner keeps it in only if that
+  folder is shared too; otherwise it shows at the top of Cloud, and each person
+  can put it in one of their own folders (⋯ → **Move to folder…**). That only
+  changes where it sits on their phone.
 - Only the owner invites, changes roles, removes people and deletes the list.
   Removing someone, or deleting the list, removes it from their phone.
-- Sharing a **folder** shares every list in it, including lists added later.
 - Anyone can **Leave** a list shared with them (its ⋯ menu); that never changes the owner's copy.
-- Reminders are part of the task, so they ring on every phone that has the task.
-  A snooze on one phone applies to everyone for now.
+
+### Assigning tasks
+
+In a shared list, open a task and pick **Assigned to**: anyone who can edit the
+list (or yourself). The row shows **@Name**, and **Assigned to me** in the side panel
+lists what others gave you.
+
+- The person gets a notification, "Jose assigned you a task", when the assignment
+  reaches their phone: while the app is open or still running in the background,
+  otherwise the next time they open it. (Instant delivery to a closed app would
+  need a server, which the free Firebase plan doesn't include.)
+- **Only the assignee's phone rings** for its reminders. While nobody is assigned,
+  only the phone of whoever created the task rings.
+- A repeating task keeps its assignee on its next date.
 
 ## The web version
 

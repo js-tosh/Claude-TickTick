@@ -223,7 +223,7 @@ export function ShareDialog({ target, id, lists, folders }: Props) {
           </p>
         )}
         <span className="muted small">
-          This opens your email app with the invitation ready to send. They sign in with that address and accept it under “Shared with me”.
+          This opens your email app with the invitation ready to send. They sign in with that address and accept it at the top of the side menu; it then shows under Cloud with a +1.
         </span>
       </div>
 

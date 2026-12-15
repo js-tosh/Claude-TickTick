@@ -205,6 +205,14 @@ export async function moveLists(ids: string[], folderId: string | null): Promise
     for (const id of ids) {
       const list = await db.lists.get(id);
       if (!list || list.isInbox) continue;
+      if (list.access) {
+        // Someone else's list: which of my cloud folders it sits in is my choice, kept on this
+        // device (the owner's list is unchanged, so nothing is sent and updatedAt stays).
+        if (!folder || (folder.location ?? 'local') !== 'local') await db.lists.update(id, { folderId: folder ? folder.id : null });
+        continue;
+      }
+      // My list can't go into a folder someone else owns: the lists in it are theirs.
+      if (folder?.access) continue;
       const people = folder?.people && Object.keys(folder.people).length ? { people: { ...(list.people ?? {}), ...folder.people } } : {};
       await db.lists.update(id, { folderId, location: folder?.location ?? list.location ?? 'local', ...people, updatedAt: now() });
     }
@@ -253,6 +261,17 @@ export interface NewTaskInput {
   repeat?: Repeat;
   reminderMinutes?: number | null;
   reminderTime?: string | null;
+  /** Carried over to a repeating task's next date. */
+  createdBy?: string | null;
+  assigneeId?: string | null;
+  assignedBy?: string | null;
+  assignedAt?: number | null;
+}
+
+/** The cloud account signed in on this device (set by src/cloud), recorded as the creator of new tasks. */
+let currentAccount: string | null = null;
+export function setCurrentAccount(uid: string | null): void {
+  currentAccount = uid;
 }
 
 export async function createTask(input: NewTaskInput): Promise<Task> {
@@ -288,6 +307,8 @@ async function createTaskUnchecked(input: NewTaskInput): Promise<Task> {
     repeat: input.repeat ?? 'none',
     reminderMinutes: input.reminderMinutes ?? null,
     reminderTime: input.reminderTime ?? null,
+    ...((input.createdBy ?? currentAccount) ? { createdBy: input.createdBy ?? currentAccount } : {}),
+    ...(input.assigneeId ? { assigneeId: input.assigneeId, assignedBy: input.assignedBy ?? null, assignedAt: input.assignedAt ?? null } : {}),
     sortOrder,
     createdAt: now(),
     updatedAt: now(),
@@ -322,7 +343,23 @@ export async function createTaskFromWidget(t: QueuedNewTask): Promise<Task | nul
 export type TaskPatch = Partial<
   Pick<
     Task,
-    'title' | 'notes' | 'kind' | 'dueDate' | 'dueTime' | 'priority' | 'tags' | 'repeat' | 'listId' | 'sortOrder' | 'parentId' | 'reminderMinutes' | 'reminderTime' | 'reminderSnoozedUntil'
+    | 'title'
+    | 'notes'
+    | 'kind'
+    | 'dueDate'
+    | 'dueTime'
+    | 'priority'
+    | 'tags'
+    | 'repeat'
+    | 'listId'
+    | 'sortOrder'
+    | 'parentId'
+    | 'reminderMinutes'
+    | 'reminderTime'
+    | 'reminderSnoozedUntil'
+    | 'assigneeId'
+    | 'assignedBy'
+    | 'assignedAt'
   >
 >;
 
@@ -410,6 +447,11 @@ async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promi
           repeat: task.repeat,
           reminderMinutes: task.reminderMinutes ?? null,
           reminderTime: task.reminderTime ?? null,
+          // The next one is the same person's job, created by the same person.
+          createdBy: task.createdBy ?? null,
+          assigneeId: task.assigneeId ?? null,
+          assignedBy: task.assignedBy ?? null,
+          assignedAt: task.assignedAt ?? null,
         });
         const subs = await db.tasks.where('parentId').equals(id).toArray();
         for (const s of subs) {

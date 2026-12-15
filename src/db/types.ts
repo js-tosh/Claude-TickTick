@@ -39,14 +39,38 @@ export interface SharingInfo {
   access?: Role;
 }
 
-export const LOCATIONS: { id: Location; label: string; hint: string }[] = [
-  { id: 'local', label: 'Local', hint: 'On this phone only' },
-  { id: 'cloud', label: 'Cloud', hint: 'Synced to your account, can be shared' },
-  { id: 'shared', label: 'Shared with me', hint: "Other people's lists" },
-];
-
 export function locationOf(x: { location?: Location }): Location {
   return x.location ?? 'local';
+}
+
+/**
+ * The two places shown: Local, and Cloud, which holds my cloud lists and the
+ * ones other people share with me. ('shared' stays in the data: it marks
+ * what someone else owns.)
+ */
+export type Place = 'local' | 'cloud';
+
+export const PLACES: { id: Place; label: string; hint: string }[] = [
+  { id: 'local', label: 'Local', hint: 'On this phone only' },
+  { id: 'cloud', label: 'Cloud', hint: 'Your account; lists shared with you are here too' },
+];
+
+export function placeOf(x: { location?: Location }): Place {
+  return locationOf(x) === 'local' ? 'local' : 'cloud';
+}
+
+/** How many other people it is shared with (0: not shared). Mine: the people I invited; theirs: the owner and the others. */
+export function sharedWith(x: SharingInfo): number {
+  return Object.keys(x.people ?? {}).length;
+}
+
+/**
+ * The folder a list shows under: its folder, if that folder is on this device.
+ * A list someone shared with me can point at its owner's folder, which isn't
+ * shared with me: it then shows at the top level instead of nowhere.
+ */
+export function shownFolderId(list: Pick<List, 'folderId'>, foldersHere: ReadonlySet<string>): string | null {
+  return list.folderId && foldersHere.has(list.folderId) ? list.folderId : null;
 }
 
 /** Can tasks in this list be added to and changed? (Not in a list someone shared with view-only rights.) */
@@ -129,6 +153,15 @@ export interface Task {
    * replaces the reminder's own time until the due date or reminder changes.
    */
   reminderSnoozedUntil?: number | null;
+  /**
+   * In a list shared with others: who should do it (an account id), who said so and
+   * when (ms). Only the assignee's phone rings for its reminders.
+   */
+  assigneeId?: string | null;
+  assignedBy?: string | null;
+  assignedAt?: number | null;
+  /** The account that created it (cloud tasks). Missing: created on this device, or before this was kept. */
+  createdBy?: string | null;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { locationOf, type Folder, type List, type Location } from '../db/types';
+import { locationOf, placeOf, sharedWith, shownFolderId, type Folder, type List, type Place } from '../db/types';
 import type { Counts, TagInfo } from '../hooks/useData';
 import { useUI, type View } from '../state/ui';
 import { deleteFolder, deleteList, updateFolder } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
 import { useLongPress } from '../lib/useLongPress';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
 import {
   AllIcon,
   ChevronIcon,
@@ -23,6 +25,7 @@ import {
   TodayIcon,
   WeekIcon,
   WontDoIcon,
+  UserIcon,
 } from './Icons';
 import { Menu } from './Menu';
 import { useAuth, useSyncStatus } from '../cloud';
@@ -81,7 +84,10 @@ function ListRow({ list, nested, count, onDelete }: { list: List; nested?: boole
             <ListIcon />
           )}
         </span>
-        <span className="nav-label">{list.name}</span>
+        <span className="nav-label">
+          {list.name}
+          <SharedBadge item={list} />
+        </span>
         {count > 0 && <span className="nav-count">{count}</span>}
       </button>
       <Menu
@@ -92,6 +98,7 @@ function ListRow({ list, nested, count, onDelete }: { list: List; nested?: boole
           locationOf(list) === 'shared'
             ? [
                 { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'list', id: list.id }) },
+                { label: 'Move to folder…', onSelect: () => openDialog({ kind: 'moveLists', ids: [list.id] }) },
                 { label: 'Leave list', danger: true, onSelect: () => onDelete(list) },
               ]
             : [
@@ -223,10 +230,11 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
             <NavItem v={{ kind: 'all' }} icon={<AllIcon />} label="All" count={counts.all} />
             <NavItem v={{ kind: 'completed' }} icon={<DoneIcon />} label="Completed" />
             <NavItem v={{ kind: 'wontdo' }} icon={<WontDoIcon />} label="Won't Do" />
+            <AssignedToMe lists={lists} />
           </div>
 
           <LocationSection
-            location="local"
+            place="local"
             title="Local"
             subtitle="On this phone"
             folders={folders}
@@ -236,19 +244,9 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
             onDeleteFolder={confirmDeleteFolder}
           />
           <LocationSection
-            location="cloud"
+            place="cloud"
             title="Cloud"
-            subtitle="Synced to your account"
-            folders={folders}
-            lists={lists}
-            counts={counts}
-            onDeleteList={confirmDeleteList}
-            onDeleteFolder={confirmDeleteFolder}
-          />
-          <LocationSection
-            location="shared"
-            title="Shared with me"
-            subtitle="Lists others share with you"
+            subtitle="Your account, and lists shared with you"
             folders={folders}
             lists={lists}
             counts={counts}
@@ -307,9 +305,36 @@ function groupByFolder(lists: List[]): Map<string, List[]> {
 }
 
 
-/** One of the three places lists live: Local, Cloud, Shared with me. */
+/** "Assigned to me", once there is a shared list (signed in). */
+function AssignedToMe({ lists }: { lists: List[] }) {
+  const uid = useAuth().user?.uid;
+  const shared = lists.some((l) => sharedWith(l) > 0);
+  const count = useLiveQuery(
+    () => (uid ? db.tasks.where('status').equals('open').filter((t) => t.assigneeId === uid && t.parentId === null).count() : 0),
+    [uid],
+  );
+  if (!uid || !shared) return null;
+  return <NavItem v={{ kind: 'assigned', uid }} icon={<UserIcon />} label="Assigned to me" count={count || undefined} />;
+}
+
+/**
+ * "+2": how many other people a list or folder is shared with. Small, next to
+ * the name, so shared things stand out without taking room.
+ */
+export function SharedBadge({ item }: { item: Pick<List, 'people' | 'ownerName' | 'access'> }) {
+  const n = sharedWith(item);
+  if (!n) return null;
+  const who = item.access ? `Shared with you by ${item.ownerName ?? 'someone'}` : `Shared with ${n === 1 ? '1 person' : `${n} people`}`;
+  return (
+    <span className="shared-badge" title={who} aria-label={who}>
+      +{n}
+    </span>
+  );
+}
+
+/** One of the two places lists live: Local, and Cloud (mine and the ones shared with me). */
 function LocationSection({
-  location,
+  place,
   title,
   subtitle,
   folders: allFolders,
@@ -318,7 +343,7 @@ function LocationSection({
   onDeleteList,
   onDeleteFolder,
 }: {
-  location: Location;
+  place: Place;
   title: string;
   subtitle: string;
   folders: Folder[];
@@ -331,11 +356,21 @@ function LocationSection({
   const auth = useAuth();
   const sync = useSyncStatus();
   const cloudReady = auth.status === 'signedIn';
-  const folders = allFolders.filter((f) => locationOf(f) === location);
-  const lists = allLists.filter((l) => locationOf(l) === location);
-  const listsByFolder = groupByFolder(lists);
-  const topLevelLists = lists.filter((l) => !l.folderId && !l.isInbox);
-  const canAdd = location === 'local' || (location === 'cloud' && cloudReady);
+  const folders = allFolders.filter((f) => placeOf(f) === place);
+  const lists = allLists.filter((l) => placeOf(l) === place);
+  // A list sits under its folder only if that folder is here: one shared with me on its own
+  // can point at its owner's folder, which I don't have, and then shows at the top level.
+  const folderIds = new Set(folders.map((f) => f.id));
+  const listsByFolder = new Map<string, List[]>();
+  const topLevelLists: List[] = [];
+  for (const l of lists) {
+    if (l.isInbox) continue;
+    const f = shownFolderId(l, folderIds);
+    if (f) listsByFolder.set(f, [...(listsByFolder.get(f) ?? []), l]);
+    else topLevelLists.push(l);
+  }
+  const location = place;
+  const canAdd = place === 'local' || cloudReady;
   const empty = folders.length === 0 && topLevelLists.length === 0;
 
   return (
@@ -375,7 +410,10 @@ function LocationSection({
                 <span className="nav-icon">
                   <FolderIcon />
                 </span>
-                <span className="nav-label">{f.name}</span>
+                <span className="nav-label">
+                  {f.name}
+                  <SharedBadge item={f} />
+                </span>
                 {f.collapsed && openCount > 0 && <span className="nav-count">{openCount}</span>}
               </button>
               <Menu
@@ -383,7 +421,7 @@ function LocationSection({
                 trigger={<MoreIcon size={16} />}
                 className="row-menu"
                 items={
-                  location === 'shared'
+                  locationOf(f) === 'shared'
                     ? [
                         { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
                         { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
@@ -423,17 +461,15 @@ function LocationSection({
         <div className="nav-empty">
           {location === 'local'
             ? 'Create a list or folder with the + button.'
-            : location === 'cloud'
-              ? cloudReady
-                ? 'Create a cloud list with the + button, or move a list here (Edit list → Location).'
-                : auth.status === 'checking'
-                  ? 'Checking your sign-in…'
-                  : 'Sign in to keep lists in the cloud and use them on all your devices.'
-              : 'Lists other people share with you show up here. Invitations appear at the top of this menu.'}
+            : cloudReady
+              ? 'Create a cloud list with the + button, or move a list here (Edit list → Location). Lists people share with you show up here too.'
+              : auth.status === 'checking'
+                ? 'Checking your sign-in…'
+                : 'Sign in to keep lists in the cloud, use them on all your devices and share them.'}
         </div>
       )}
 
-      {location === 'shared' && <VerifyNotice />}
+      {place === 'cloud' && cloudReady && <VerifyNotice />}
 
       {location === 'cloud' && !cloudReady && auth.status !== 'checking' && (
         <button type="button" className="btn small nav-signin" onClick={() => openDialog({ kind: 'signin' })}>

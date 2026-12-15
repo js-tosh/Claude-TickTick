@@ -54,6 +54,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         return 'Completed';
       case 'wontdo':
         return "Won't Do";
+      case 'assigned':
+        return 'Assigned to me';
       case 'list':
         return currentList?.name ?? 'List';
       case 'tag':
@@ -72,7 +74,7 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         ? { tags: [view.tag] }
         : undefined;
   const viewOnly = !!currentList && !canEditList(currentList);
-  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'wontdo' && view.kind !== 'search' && !viewOnly;
+  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'wontdo' && view.kind !== 'assigned' && view.kind !== 'search' && !viewOnly;
 
   const emptyMessage = (() => {
     switch (view.kind) {
@@ -84,6 +86,8 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
         return 'Completed tasks will show up here.';
       case 'wontdo':
         return "Tasks you decide not to do show up here. Open a task and choose Won't do.";
+      case 'assigned':
+        return 'Tasks someone gives you in a shared list show up here.';
       case 'search':
         return 'No tasks match your search.';
       case 'tag':

@@ -242,6 +242,10 @@ export function parseBackup(text: string): BackupFile {
       reminderMinutes: typeof t.reminderMinutes === 'number' && t.reminderMinutes >= 0 ? Math.floor(t.reminderMinutes) : null,
       reminderTime: typeof t.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(t.reminderTime) ? t.reminderTime : null,
       reminderSnoozedUntil: typeof t.reminderSnoozedUntil === 'number' && t.reminderSnoozedUntil > 0 ? t.reminderSnoozedUntil : null,
+      ...(typeof t.assigneeId === 'string' && t.assigneeId
+        ? { assigneeId: t.assigneeId, assignedBy: typeof t.assignedBy === 'string' ? t.assignedBy : null, assignedAt: num(t.assignedAt, ts) }
+        : {}),
+      ...(typeof t.createdBy === 'string' && t.createdBy ? { createdBy: t.createdBy } : {}),
       sortOrder: num(t.sortOrder, 0),
       createdAt: num(t.createdAt, ts),
       updatedAt: num(t.updatedAt, ts),

@@ -34,6 +34,8 @@ const LEGACY_SNOOZE_IDS: [number, number] = [20000, 20999];
 /** The "still open, snooze?" follow-ups: 3 per reminder. */
 const TASK_FOLLOW_IDS: [number, number] = [30000, 39999];
 const TEST_REMINDER_ID = 21000;
+/** "Jose assigned you a task": one id per task, so a repeat assignment replaces the earlier notice. */
+const ASSIGN_IDS: [number, number] = [22000, 22999];
 const ACTION_TASK = 'TASK_REMINDER';
 const ACTION_HABIT = 'HABIT_REMINDER';
 /** A note's reminder: nothing to mark done, so Snooze only. */
@@ -553,6 +555,37 @@ export function sendTestReminder(): Promise<unknown> {
           extra: { kind: 'test' },
         },
       ],
+    });
+  });
+}
+
+/**
+ * Tell me a task was assigned to me: "Jose assigned you a task", with its title.
+ * Tapping it opens the task. Posted when the assignment reaches this phone.
+ */
+export function notifyAssigned(items: { task: Task; by: string }[]): Promise<unknown> {
+  if (!isNative || !items.length) return Promise.resolve();
+  return serial(async () => {
+    if ((await notificationPermission(false)) !== 'granted') return;
+    await ensureChannels();
+    const channels = await ensureReminderChannels();
+    const idFor = (taskId: string) => {
+      let h = 0;
+      for (let i = 0; i < taskId.length; i++) h = (h * 31 + taskId.charCodeAt(i)) | 0;
+      return ASSIGN_IDS[0] + (Math.abs(h) % (ASSIGN_IDS[1] - ASSIGN_IDS[0] + 1));
+    };
+    await LocalNotifications.schedule({
+      notifications: items.map(({ task, by }) => ({
+        id: idFor(task.id),
+        title: `${by} assigned you a task`,
+        body: task.title,
+        channelId: channels.task,
+        schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
+        autoCancel: true,
+        smallIcon: SMALL_ICON,
+        iconColor: ICON_COLOR,
+        extra: { kind: 'task', taskId: task.id, title: task.title },
+      })),
     });
   });
 }

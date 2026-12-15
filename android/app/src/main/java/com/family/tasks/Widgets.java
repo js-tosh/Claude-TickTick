@@ -126,6 +126,25 @@ final class Widgets {
         }
     }
 
+    // ---- Places: Local, and Cloud (mine and shared with me) ------------------------------
+
+    /** Is this folder or list in the place shown as `place` ("local" or "cloud")? Lists shared with me are in Cloud. */
+    static boolean inPlace(JSONObject item, String place) {
+        String loc = item.optString("location", "local");
+        if ("cloud".equals(place)) return "cloud".equals(loc) || "shared".equals(loc);
+        return place.equals(loc);
+    }
+
+    /**
+     * The folder a list shows under: its folder when that folder is among `folderIds`,
+     * else "" (the top level). A list shared with me alone can point at its owner's
+     * folder, which isn't shared with me.
+     */
+    static String shownFolder(JSONObject list, java.util.Set<String> folderIds) {
+        String f = list.optString("folderId", "");
+        return !f.isEmpty() && !"null".equals(f) && folderIds.contains(f) ? f : "";
+    }
+
     // ---- Refreshing ------------------------------------------------------------------
 
     static void updateAll(Context c) {

@@ -19,7 +19,8 @@ describe('invitations', () => {
     expect(m.body).toContain('add and change tasks');
     expect(m.body).toContain('lucia@x.com');
     expect(m.body).toContain('https://just-task-it-87482.web.app');
-    expect(m.body).toContain('Shared with me');
+    expect(m.body).toContain('side menu');
+    expect(m.body).not.toContain('Shared with me');
     expect(inviteMessage({ kind: 'list', targetName: 'Groceries', email: 'a@b.co', role: 'view', ownerName: null }).body).toContain('look at it');
   });
 

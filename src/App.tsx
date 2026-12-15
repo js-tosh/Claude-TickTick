@@ -24,6 +24,9 @@ import {
   SNOOZE_MINUTES as SNOOZE_MIN,
   SNOOZE_MORE_ACTION_ID,
 } from './lib/notifications';
+import { notifyAssigned } from './lib/notifications';
+import { firstName, nameOn, newAssignments, remindsHere } from './lib/people';
+import { useAuth } from './cloud';
 import { setTaskDone, snoozeTask } from './db/repo';
 import { confirmFocusPhase, skipFocusBreak } from './state/focusTimer';
 import { applyQueuedActions, checkInHabit } from './state/queuedActions';
@@ -111,7 +114,8 @@ export default function App() {
       <Dialogs folders={folders} lists={lists} taskCount={tasks.length} habitCount={habitCount} sessionCount={sessionCount} />
       <FocusRatingDialog />
       <HabitReminderSync />
-      <TaskReminderSync tasks={tasks} />
+      <TaskReminderSync tasks={tasks} lists={lists} />
+      <AssignmentNotices tasks={tasks} lists={lists} />
       {toast && (
         <div className="toast" role="status">
           {toast}
@@ -135,11 +139,17 @@ function TasksTab({ folders, lists, inbox, tasks }: { folders: Folder[]; lists: 
 }
 
 /** Keeps task reminder notifications in step with the tasks (Android only). */
-function TaskReminderSync({ tasks: taskList }: { tasks: Task[] }) {
+function TaskReminderSync({ tasks: taskList, lists }: { tasks: Task[]; lists: List[] }) {
   const today = useToday();
+  const myUid = useAuth().user?.uid ?? null;
   // Reminders set by hand on events from the phone's calendar are scheduled along with the tasks' own.
   const eventTasks = useEventReminderTasks();
-  const tasks = useMemo(() => (eventTasks.length ? [...taskList, ...eventTasks] : taskList), [taskList, eventTasks]);
+  const tasks = useMemo(() => {
+    // In a shared list only the assignee's phone rings (or, while nobody is assigned, the creator's).
+    const listById = new Map(lists.map((l) => [l.id, l]));
+    const mine = taskList.filter((t) => remindsHere(t, listById.get(t.listId), myUid));
+    return eventTasks.length ? [...mine, ...eventTasks] : mine;
+  }, [taskList, eventTasks, lists, myUid]);
   const resumes = useResumeCount();
   // A new reminder sound means a new channel: everything is scheduled again on it.
   const sound = useSettings().reminderSound?.uri ?? '';
@@ -161,6 +171,56 @@ function TaskReminderSync({ tasks: taskList }: { tasks: Task[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, today, resumes, sound]);
   return null;
+}
+
+/**
+ * "Jose assigned you a task": a notification on this phone when a task someone
+ * else assigned to me arrives (the cloud sync brings it while the app runs).
+ */
+function AssignmentNotices({ tasks, lists }: { tasks: Task[]; lists: List[] }) {
+  const user = useAuth().user;
+  const key = useMemo(
+    () =>
+      user
+        ? tasks
+            .filter((t) => t.assigneeId === user.uid && t.assignedBy !== user.uid)
+            .map((t) => `${t.id}:${t.assignedAt}:${t.status}`)
+            .join(',')
+        : '',
+    [tasks, user],
+  );
+  useEffect(() => {
+    if (!isNative || !user || !key) return;
+    const seen = readSeenAssignments();
+    const fresh = newAssignments(tasks, user.uid, seen);
+    if (!fresh.length) return;
+    const listById = new Map(lists.map((l) => [l.id, l]));
+    const me = { uid: user.uid, name: user.name, email: user.email };
+    void notifyAssigned(fresh.map((task) => ({ task, by: firstName(nameOn(listById.get(task.listId), task.assignedBy, me) ?? 'Someone') })));
+    for (const t of fresh) seen[t.id] = t.assignedAt ?? Date.now();
+    writeSeenAssignments(seen, new Set(tasks.map((t) => t.id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return null;
+}
+
+const SEEN_ASSIGNMENTS = 'tt.assignmentsSeen';
+function readSeenAssignments(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEEN_ASSIGNMENTS) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+function writeSeenAssignments(seen: Record<string, number>, still: Set<string>) {
+  // Forget tasks that are gone, so the list stays small.
+  const keep = Object.fromEntries(Object.entries(seen).filter(([id]) => still.has(id)));
+  try {
+    localStorage.setItem(SEEN_ASSIGNMENTS, JSON.stringify(keep));
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Keeps the habit reminder notifications in step with habits and check-ins (Android only). */

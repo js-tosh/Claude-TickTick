@@ -9,6 +9,8 @@ export type View =
   | { kind: 'all' }
   | { kind: 'completed' }
   | { kind: 'wontdo' }
+  /** Open tasks assigned to this account (in shared lists). */
+  | { kind: 'assigned'; uid: string }
   | { kind: 'list'; listId: string }
   | { kind: 'tag'; tag: string }
   | { kind: 'search'; query: string };

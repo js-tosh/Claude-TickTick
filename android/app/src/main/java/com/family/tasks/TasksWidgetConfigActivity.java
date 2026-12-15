@@ -19,7 +19,7 @@ import org.json.JSONObject;
 
 /**
  * "Choose List": a sheet from the bottom with the built-in views, then Local,
- * Cloud and Shared with me, each with its folders (tap the arrow to open one)
+ * Cloud (which has the lists shared with me too), each with its folders (tap the arrow to open one)
  * and lists. Shown when a Tasks widget is added, when it is reconfigured, and
  * when its title is tapped. The current choice has a check.
  */
@@ -104,20 +104,24 @@ public class TasksWidgetConfigActivity extends Activity {
             return;
         }
         place(data, "local", "Local", "On this phone", false);
-        place(data, "cloud", "Cloud", "Synced to your account", true);
-        place(data, "shared", "Shared with me", "Lists others share with you", true);
+        place(data, "cloud", "Cloud", "Your account, and lists shared with you", true);
     }
 
-    /** One of the app's three places, with its folders and lists. */
+    /** One of the app's two places, with its folders and lists. */
     private void place(JSONObject data, String location, String title, String subtitle, boolean needsSignIn) {
         heading(title, subtitle);
         boolean any = false;
         JSONArray folders = data.optJSONArray("folders");
         JSONArray lists = data.optJSONArray("lists");
+        java.util.Set<String> folderIds = new java.util.HashSet<>();
+        for (int f = 0; folders != null && f < folders.length(); f++) {
+            JSONObject folder = folders.optJSONObject(f);
+            if (folder != null && Widgets.inPlace(folder, location)) folderIds.add(folder.optString("id"));
+        }
         try {
             for (int f = 0; folders != null && f < folders.length(); f++) {
                 JSONObject folder = folders.getJSONObject(f);
-                if (!location.equals(folder.optString("location", "local"))) continue;
+                if (!Widgets.inPlace(folder, location)) continue;
                 any = true;
                 String folderId = folder.optString("id");
                 LinearLayout inside = new LinearLayout(this);
@@ -125,7 +129,7 @@ public class TasksWidgetConfigActivity extends Activity {
                 boolean hasCurrent = ("folder:" + folderId).equals(current);
                 for (int l = 0; lists != null && l < lists.length(); l++) {
                     JSONObject list = lists.getJSONObject(l);
-                    if (folderId.equals(list.optString("folderId", ""))) {
+                    if (Widgets.inPlace(list, location) && folderId.equals(Widgets.shownFolder(list, folderIds))) {
                         String key = "list:" + list.optString("id");
                         if (key.equals(current)) hasCurrent = true;
                         inside.addView(row("☰", list.optString("name"), key, 1, null));
@@ -137,8 +141,8 @@ public class TasksWidgetConfigActivity extends Activity {
             }
             for (int l = 0; lists != null && l < lists.length(); l++) {
                 JSONObject list = lists.getJSONObject(l);
-                if (list.optBoolean("isInbox") || !location.equals(list.optString("location", "local"))) continue;
-                if (!list.optString("folderId", "").isEmpty() && !"null".equals(list.optString("folderId"))) continue;
+                if (list.optBoolean("isInbox") || !Widgets.inPlace(list, location)) continue;
+                if (!Widgets.shownFolder(list, folderIds).isEmpty()) continue;
                 any = true;
                 choice("☰", list.optString("name"), "list:" + list.optString("id"), 0);
             }

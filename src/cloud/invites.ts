@@ -78,7 +78,7 @@ export function inviteMessage(invite: Pick<Invite, 'kind' | 'targetName' | 'emai
       'To open it:',
       '1. Open the Just Task-it app on your phone, or go to ' + WEB_URL,
       `2. Sign in, or create an account, with this email address: ${invite.email}`,
-      '3. Accept the invitation under "Shared with me".',
+      '3. Open the side menu (☰): the invitation is at the top. Tap Accept.',
       '',
       from,
     ].join('\n'),

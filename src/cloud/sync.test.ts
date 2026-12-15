@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/db';
-import { clearAll, createFolder, createList, createTask, deleteList, ensureInbox, setTaskDone, updateList, updateTask } from '../db/repo';
+import { clearAll, createFolder, createList, createTask, deleteList, ensureInbox, moveLists, setTaskDone, updateList, updateTask } from '../db/repo';
 import type { Kind, RemoteHandlers, RemoteStore, RemoteWatch, Source } from './remote';
 import type { SyncDoc } from './syncPlan';
-import { purgeCloudData, startEngine, syncStatus, type Engine } from './sync';
+import { folderForSharedList, purgeCloudData, startEngine, syncStatus, type Engine } from './sync';
 
 const ME = { uid: 'u1', email: 'me@x.com', name: 'Me' };
 
@@ -369,5 +369,97 @@ describe('cloud sync: sharing', () => {
     await until(async () => (await db.lists.get('SL'))?.access === 'edit', 'edit access');
     cloud.remoteSet('lists', theirList('view', { updatedAt: 20 }));
     await until(async () => (await db.lists.get('SL'))?.access === 'view', 'view access');
+  });
+});
+
+describe('cloud sync: where a list shared with me sits', () => {
+  /** Their folder, shared with me too. */
+  const theirFolder = (): SyncDoc => ({
+    id: 'OF',
+    name: 'Home',
+    sortOrder: 1,
+    collapsed: false,
+    createdAt: 1,
+    updatedAt: 10,
+    ownerId: 'u2',
+    ownerName: 'Lucia',
+    ownerEmail: 'lucia@x.com',
+    people: { u1: { email: 'me@x.com', name: 'Me', role: 'edit' } },
+    memberIds: ['u2', 'u1'],
+    schema: 2,
+  });
+
+  it('shows a list shared on its own at the top level, not under its owner\'s folder that I do not have (the bug)', async () => {
+    cloud.remoteSet('lists', theirList('edit', { folderId: 'OF' }));
+    cloud.remoteSet('tasks', theirTask('ST1'));
+    start();
+    await until(async () => !!(await db.tasks.get('ST1')), 'the shared task');
+    expect(await db.lists.get('SL')).toMatchObject({ location: 'shared', folderId: null });
+  });
+
+  it('puts it in its owner\'s folder when that folder is shared with me too, so we work in the same folder', async () => {
+    cloud.remoteSet('folders', theirFolder());
+    cloud.remoteSet('lists', theirList('edit', { folderId: 'OF' }));
+    start();
+    await until(async () => !!(await db.lists.get('SL')), 'the shared list');
+    expect(await db.folders.get('OF')).toMatchObject({ location: 'shared', name: 'Home' });
+    expect((await db.lists.get('SL'))?.folderId).toBe('OF');
+  });
+
+  it('lets me keep it in one of my own folders; the owner\'s later changes do not move it, and nothing is sent', async () => {
+    cloud.remoteSet('lists', theirList('edit', { folderId: 'OF' }));
+    start();
+    await until(async () => !!(await db.lists.get('SL')), 'the shared list');
+    const mine = await createFolder('Work', 'cloud');
+    await until(() => cloud.commits.some((c) => c.kind === 'folders'), 'my folder sent');
+    const before = cloud.commits.filter((c) => c.kind === 'lists').length;
+    await moveLists(['SL'], mine.id);
+    expect((await db.lists.get('SL'))?.folderId).toBe(mine.id);
+    cloud.remoteSet('lists', theirList('edit', { folderId: 'OF', name: 'Flat & garden', updatedAt: 30 }));
+    await until(async () => (await db.lists.get('SL'))?.name === 'Flat & garden', 'the rename');
+    expect((await db.lists.get('SL'))?.folderId).toBe(mine.id);
+    expect(cloud.commits.filter((c) => c.kind === 'lists').length).toBe(before);
+  });
+
+  it('chooses the folder by those rules', () => {
+    const here = new Set(['OF', 'MINE']);
+    expect(folderForSharedList('OF', 'MINE', here)).toBe('OF');
+    expect(folderForSharedList('GONE', 'MINE', here)).toBe('MINE');
+    expect(folderForSharedList('GONE', null, here)).toBe(null);
+    expect(folderForSharedList(null, 'ALSO_GONE', here)).toBe(null);
+  });
+});
+
+describe('cloud sync: assigning tasks', () => {
+  it('sends who a task is assigned to, and who made it', async () => {
+    cloud.remoteSet('lists', theirList('edit'));
+    cloud.remoteSet('tasks', theirTask('ST1'));
+    start();
+    await until(async () => !!(await db.tasks.get('ST1')), 'the shared task');
+    // A task saved before creators were kept counts as the list owner's.
+    expect((await db.tasks.get('ST1'))?.createdBy).toBe('u2');
+    await updateTask('ST1', { assigneeId: 'u2', assignedBy: 'u1', assignedAt: 123 });
+    await until(() => cloud.tasksCommitted.some((c) => c.set.some((t) => t.id === 'ST1' && t.assigneeId === 'u2')), 'the assignment sent');
+    const sent = cloud.docs.tasks.get('ST1')!;
+    expect(sent).toMatchObject({ assigneeId: 'u2', assignedBy: 'u1', assignedAt: 123, createdBy: 'u2', ownerId: 'u2' });
+  });
+
+  it('marks tasks I add to a shared list as mine', async () => {
+    cloud.remoteSet('lists', theirList('edit'));
+    start();
+    await until(async () => !!(await db.lists.get('SL')), 'the shared list');
+    const t = await createTask({ listId: 'SL', title: 'Mine' });
+    await until(() => cloud.docs.tasks.has(t.id), 'my task sent');
+    expect(cloud.docs.tasks.get(t.id)).toMatchObject({ createdBy: 'u1', ownerId: 'u2' });
+  });
+
+  it('brings down an assignment made on another phone', async () => {
+    cloud.remoteSet('lists', theirList('edit'));
+    cloud.remoteSet('tasks', theirTask('ST1'));
+    start();
+    await until(async () => !!(await db.tasks.get('ST1')), 'the shared task');
+    cloud.remoteSet('tasks', theirTask('ST1', { assigneeId: 'u1', assignedBy: 'u2', assignedAt: 500, createdBy: 'u2', updatedAt: 50 }));
+    await until(async () => (await db.tasks.get('ST1'))?.assigneeId === 'u1', 'the assignment');
+    expect(await db.tasks.get('ST1')).toMatchObject({ assignedBy: 'u2', assignedAt: 500, createdBy: 'u2' });
   });
 });

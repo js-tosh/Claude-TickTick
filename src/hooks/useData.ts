@@ -159,6 +159,12 @@ export function computeView(
       const c = done.filter((t) => t.listId === view.listId).sort(byCompleted);
       return { sections: [{ key: 'all', title: null, tasks: o }], completed: c, total: o.length };
     }
+    case 'assigned': {
+      const mine = (t: Task) => t.assigneeId === view.uid;
+      const o = sortTasks(open.filter(mine), sortBy === 'manual' ? 'dueDate' : sortBy);
+      const c = done.filter(mine).sort(byCompleted);
+      return { sections: [{ key: 'all', title: null, tasks: o }], completed: c, total: o.length };
+    }
     case 'all': {
       const o = sortTasks(open, sortBy);
       const c = [...done].sort(byCompleted);

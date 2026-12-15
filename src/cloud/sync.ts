@@ -15,6 +15,7 @@
  */
 import { liveQuery, type Table } from 'dexie';
 import { db } from '../db/db';
+import { setCurrentAccount } from '../db/repo';
 import { locationOf, type Folder, type List, type Person, type Task } from '../db/types';
 import { createStore, useStore } from './store';
 import { firestoreRemote, KINDS, MAX_BATCH, type Kind, type RemoteStore, type RemoteWatch, type Source } from './remote';
@@ -46,6 +47,18 @@ export interface SyncIdentity {
 }
 
 type Scope = { all: SyncDoc[]; cloud: SyncDoc[] };
+
+/**
+ * Where a list someone shared with me sits on this device. In its owner's folder
+ * when that folder is shared with me too (so we work in the same folder);
+ * otherwise where I put it, or at the top level. The owner's folder can't be
+ * used when it isn't shared with me: I don't have it, and the list would show nowhere.
+ */
+export function folderForSharedList(ownersFolder: string | null, mine: string | null, foldersHere: ReadonlySet<string>): string | null {
+  if (ownersFolder && foldersHere.has(ownersFolder)) return ownersFolder;
+  if (mine && foldersHere.has(mine)) return mine;
+  return null;
+}
 
 /** Items in the cloud, mine or shared with me (`location` is 'cloud' or 'shared'). */
 const inCloud = (x: Folder | List) => locationOf(x) !== 'local';
@@ -85,6 +98,8 @@ export interface Engine {
 
 export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
   const uid = me.uid;
+  // New tasks made on this phone from now on are this account's (who created a task decides whose phone rings).
+  setCurrentAccount(uid);
   /** The newest answer from each source, per kind. */
   const answers: Record<Kind, Map<Source, Map<string, SyncDoc>>> = { folders: new Map(), lists: new Map(), tasks: new Map() };
   const trustedSources: Record<Kind, Set<Source>> = { folders: new Set(), lists: new Set(), tasks: new Set() };
@@ -179,14 +194,15 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
     return { plans: out, local };
   }
 
-  /** A cloud document as it is kept here. */
-  function fromRemote(kind: Kind, d: SyncDoc, existing: SyncDoc | undefined): SyncDoc {
+  /** A cloud document as it is kept here. `foldersHere`: the folders on this device (for lists). */
+  function fromRemote(kind: Kind, d: SyncDoc, existing: SyncDoc | undefined, foldersHere: ReadonlySet<string> = new Set()): SyncDoc {
     const { memberIds: _members, schema: _schema, ...item } = d;
     void _members;
     void _schema;
     if (kind === 'tasks') {
-      const { ownerId: _owner, ...task } = item;
-      void _owner;
+      const { ownerId: owner, ...task } = item;
+      // Tasks saved before creators were kept: count them as the list owner's.
+      if (!task.createdBy && owner) task.createdBy = owner;
       return task as SyncDoc;
     }
     const mine = item.ownerId === uid;
@@ -200,13 +216,20 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
         out.sortOrder = existing.sortOrder;
         if ('collapsed' in existing) out.collapsed = existing.collapsed;
       }
+      if (kind === 'lists') {
+        out.folderId = folderForSharedList((item.folderId as string | null) ?? null, (existing?.folderId as string | null | undefined) ?? null, foldersHere);
+      }
     }
     return out;
   }
 
   /** A local document as the cloud keeps it. */
   function toRemote(kind: Kind, d: SyncDoc, listsHere: Map<string, List>): SyncDoc {
-    if (kind === 'tasks') return { ...d, ownerId: listsHere.get(String(d.listId))?.ownerId ?? uid };
+    if (kind === 'tasks') {
+      const owner = listsHere.get(String(d.listId))?.ownerId ?? uid;
+      // Made on this phone (or before creators were kept): mine, unless it is in someone else's list.
+      return { ...d, ownerId: owner, createdBy: d.createdBy ?? owner };
+    }
     const { location: _location, access: _access, ...item } = d;
     void _location;
     void _access;
@@ -244,7 +267,9 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
           const now = await rows(plan.pull.map((d) => d.id));
           const ok = unchanged(plan.pull.map((d) => d.id), now);
           const pulled = plan.pull.filter((d) => ok.has(d.id));
-          await tables[kind].bulkPut(pulled.map((d) => fromRemote(kind, d, now.get(d.id))));
+          // Folders are applied before lists, so a list can be put in a folder that just arrived.
+          const foldersHere = kind === 'lists' ? new Set((await db.folders.toCollection().primaryKeys()) as string[]) : undefined;
+          await tables[kind].bulkPut(pulled.map((d) => fromRemote(kind, d, now.get(d.id), foldersHere)));
           await db.syncShadow.bulkPut(pulled.map((d) => ({ key: keyOf(kind, d.id), at: d.updatedAt })));
         }
         if (plan.localDelete.length) {

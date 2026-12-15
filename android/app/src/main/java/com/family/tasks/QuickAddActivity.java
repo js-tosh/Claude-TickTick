@@ -747,8 +747,7 @@ public class QuickAddActivity extends Activity {
 
         if (!inboxId.isEmpty()) column.addView(listRow(d, inboxId, "Inbox", R.drawable.ic_qa_inbox, 0));
         place(d, column, "local", "Local", "On this phone", false);
-        place(d, column, "cloud", "Cloud", "Synced to your account", true);
-        place(d, column, "shared", "Shared with me", "Lists others share with you", true);
+        place(d, column, "cloud", "Cloud", "Your account, and lists shared with you", true);
 
         c.addView(textButton("Cancel", k.muted, new View.OnClickListener() {
             @Override
@@ -759,8 +758,13 @@ public class QuickAddActivity extends Activity {
         showDialog(d);
     }
 
-    /** One of the three places: its folders, each with its lists, then lists outside any folder. */
+    /** One of the two places: its folders, each with its lists, then lists outside any folder. */
     private void place(Dialog d, LinearLayout column, String location, String name, String hint, boolean needsSignIn) {
+        java.util.Set<String> folderIds = new java.util.HashSet<>();
+        for (int f = 0; folders != null && f < folders.length(); f++) {
+            JSONObject folder = folders.optJSONObject(f);
+            if (folder != null && Widgets.inPlace(folder, location)) folderIds.add(folder.optString("id"));
+        }
         TextView h = new TextView(this);
         h.setText(name);
         h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -771,21 +775,20 @@ public class QuickAddActivity extends Activity {
         boolean any = false;
         for (int f = 0; folders != null && f < folders.length(); f++) {
             JSONObject folder = folders.optJSONObject(f);
-            if (folder == null || !location.equals(folder.optString("location", "local"))) continue;
+            if (folder == null || !Widgets.inPlace(folder, location)) continue;
             any = true;
             column.addView(row(R.drawable.ic_qa_folder, k.muted, folder.optString("name"), false, 0, null));
             for (int l = 0; l < lists.length(); l++) {
                 JSONObject list = lists.optJSONObject(l);
-                if (list != null && !list.optBoolean("ro") && folder.optString("id").equals(list.optString("folderId", ""))) {
+                if (list != null && !list.optBoolean("ro") && Widgets.inPlace(list, location) && folder.optString("id").equals(Widgets.shownFolder(list, folderIds))) {
                     column.addView(listRow(d, list.optString("id"), list.optString("name"), R.drawable.ic_qa_list, 1));
                 }
             }
         }
         for (int l = 0; l < lists.length(); l++) {
             JSONObject list = lists.optJSONObject(l);
-            if (list == null || list.optBoolean("ro") || list.optBoolean("isInbox") || !location.equals(list.optString("location", "local"))) continue;
-            String folder = list.optString("folderId", "");
-            if (!folder.isEmpty() && !"null".equals(folder)) continue;
+            if (list == null || list.optBoolean("ro") || list.optBoolean("isInbox") || !Widgets.inPlace(list, location)) continue;
+            if (!Widgets.shownFolder(list, folderIds).isEmpty()) continue;
             any = true;
             column.addView(listRow(d, list.optString("id"), list.optString("name"), R.drawable.ic_qa_list, 0));
         }

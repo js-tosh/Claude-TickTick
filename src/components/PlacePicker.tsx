@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canEditList, LOCATIONS, locationOf, type Folder, type List, type Location } from '../db/types';
+import { canEditList, PLACES, placeOf, shownFolderId, type Folder, type List, type Place } from '../db/types';
 import { useAuth } from '../cloud';
 
 interface Props {
@@ -13,19 +13,22 @@ interface Props {
 }
 
 /**
- * Location (Local / Cloud / Shared with me) → Folder → List. Choosing the
- * list is the decision; location and folder only narrow what is offered.
+ * Location (Local / Cloud) → Folder → List. Choosing the list is the decision;
+ * location and folder only narrow what is offered. Cloud has my lists and the
+ * ones shared with me (those I may only look at are left out).
  */
 export function PlacePicker({ lists, folders, value, onChange, compact }: Props) {
   const signedIn = useAuth().status === 'signedIn';
   const current = lists.find((l) => l.id === value);
-  const [location, setLocation] = useState<Location>(current ? locationOf(current) : 'local');
-  const [folderId, setFolderId] = useState<string>(current?.folderId ?? '');
+  const [place, setPlace] = useState<Place>(current ? placeOf(current) : 'local');
+  const placeFolders = folders.filter((f) => placeOf(f) === place);
+  const folderIds = new Set(placeFolders.map((f) => f.id));
+  const [folderId, setFolderId] = useState<string>((current && shownFolderId(current, folderIds)) ?? '');
 
-  // Lists shared with view-only rights cannot be added to or moved into.
-  const hasEditableShared = lists.some((l) => locationOf(l) === 'shared' && canEditList(l));
-  const placeFolders = folders.filter((f) => locationOf(f) === location && (location !== 'shared' || lists.some((l) => l.folderId === f.id && canEditList(l))));
-  const placeLists = lists.filter((l) => locationOf(l) === location && (l.folderId ?? '') === folderId && (l.id === value || canEditList(l)));
+  const offered = (l: List) => placeOf(l) === place && (l.id === value || canEditList(l));
+  const placeLists = lists.filter((l) => offered(l) && (shownFolderId(l, folderIds) ?? '') === folderId);
+  // Folders with something to add to (a shared folder may hold only lists I can look at).
+  const usefulFolders = placeFolders.filter((f) => lists.some((l) => offered(l) && l.folderId === f.id) || !f.access);
   const inChoice = placeLists.some((l) => l.id === value);
 
   return (
@@ -33,17 +36,16 @@ export function PlacePicker({ lists, folders, value, onChange, compact }: Props)
       <label className="place-cell">
         <span className="place-label">Location</span>
         <select
-          value={location}
+          value={place}
           onChange={(e) => {
-            setLocation(e.target.value as Location);
+            setPlace(e.target.value as Place);
             setFolderId('');
           }}
         >
-          {LOCATIONS.map((l) => (
-            <option key={l.id} value={l.id} disabled={(l.id === 'shared' && !hasEditableShared) || (l.id === 'cloud' && !signedIn)}>
-              {l.label}
-              {l.id === 'cloud' && !signedIn ? ' (sign in first)' : ''}
-              {l.id === 'shared' && !hasEditableShared ? ' (nothing to edit yet)' : ''}
+          {PLACES.map((p) => (
+            <option key={p.id} value={p.id} disabled={p.id === 'cloud' && !signedIn && !lists.some((l) => placeOf(l) === 'cloud')}>
+              {p.label}
+              {p.id === 'cloud' && !signedIn ? ' (sign in first)' : ''}
             </option>
           ))}
         </select>
@@ -52,9 +54,10 @@ export function PlacePicker({ lists, folders, value, onChange, compact }: Props)
         <span className="place-label">Folder</span>
         <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
           <option value="">No folder</option>
-          {placeFolders.map((f) => (
+          {usefulFolders.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
+              {f.access ? ' (shared with me)' : ''}
             </option>
           ))}
         </select>
@@ -66,6 +69,7 @@ export function PlacePicker({ lists, folders, value, onChange, compact }: Props)
           {placeLists.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
+              {l.access ? ` (${l.ownerName ?? 'shared'})` : ''}
             </option>
           ))}
         </select>

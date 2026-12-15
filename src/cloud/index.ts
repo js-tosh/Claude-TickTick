@@ -6,6 +6,7 @@
 import { authStore, setUserHandler, startCloud, firebaseSignOut } from './auth';
 import { startInvites, stopInvites } from './invites';
 import { flushSync, forgetAccount, purgeCloudData, startSync, stopSync, unsyncedCount } from './sync';
+import { setCurrentAccount } from '../db/repo';
 
 export {
   useAuth,
@@ -38,6 +39,7 @@ export type { SyncStatus } from './sync';
 
 // When a user appears (sign-in, or the saved sign-in coming back) their cloud items start syncing; when they go, it stops.
 setUserHandler((user) => {
+  setCurrentAccount(user?.uid ?? null);
   if (user) {
     void startSync(user);
     void startInvites(user).catch(() => undefined);

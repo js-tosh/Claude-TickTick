@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
-import { ALL_DAY_REMINDER_TIME, canEditList, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS } from '../db/types';
+import { ALL_DAY_REMINDER_TIME, canEditList, ITEM_KINDS, NEW_TASK_TITLE, PRIORITIES, isNote, placeOf, PRIORITY_LABELS, REMINDER_OPTIONS, REPEAT_LABELS, sharedWith } from '../db/types';
 import { notificationPermission } from '../lib/notifications';
 import { isNative } from '../lib/platform';
 import { createTask, deleteTask, setTaskWontDo, updateTask } from '../db/repo';
@@ -15,7 +15,9 @@ import { PlacePicker } from './PlacePicker';
 import { AttachmentsField } from './Attachments';
 import { NotesEditor } from './NotesEditor';
 import { NewTaskForm } from './NewTaskForm';
-import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, WontDoIcon } from './Icons';
+import { useAuth } from '../cloud';
+import { assignable, firstName, nameOn } from '../lib/people';
+import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, UserIcon, WontDoIcon } from './Icons';
 
 interface Props {
   taskId: string;
@@ -163,6 +165,8 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
             </select>
           </label>
 
+          <AssigneeField task={task} list={list} />
+
           {task.parentId === null && !note && (
             <label className="field">
               <span className="field-label">
@@ -241,6 +245,62 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * Who should do it, in a list shared with others. The person chosen gets a
+ * notification on their phone, and only their phone rings for its reminders.
+ * In a cloud list of mine that isn't shared yet, a way to share it.
+ */
+function AssigneeField({ task, list }: { task: Task; list: List | undefined }) {
+  const user = useAuth().user;
+  const { openDialog, showToast } = useUI();
+  if (!user || !list) return null;
+  const me = { uid: user.uid, name: user.name, email: user.email };
+  const people = assignable(list, me);
+  if (!sharedWith(list)) {
+    if (list.access || placeOf(list) !== 'cloud' || list.isInbox) return null;
+    return (
+      <div className="field">
+        <span className="field-label">
+          <UserIcon size={16} /> Shared with
+        </span>
+        <button type="button" className="btn small share-list-btn" onClick={() => openDialog({ kind: 'share', target: 'list', id: list.id })}>
+          Share “{list.name}”…
+        </button>
+        <span className="muted small">Everything in a shared list is shared: its tasks, notes and subtasks. Then you can assign tasks.</span>
+      </div>
+    );
+  }
+  const set = async (uid: string) => {
+    await updateTask(task.id, uid ? { assigneeId: uid, assignedBy: me.uid, assignedAt: Date.now() } : { assigneeId: null, assignedBy: null, assignedAt: null });
+    const who = people.find((p) => p.uid === uid);
+    if (who && !who.me) showToast(`Assigned to ${firstName(who.name)}. They get a notification and its reminders.`);
+  };
+  const current = task.assigneeId ?? '';
+  const gone = !!current && !people.some((p) => p.uid === current);
+  const assigneeName = current ? (current === me.uid ? 'you' : firstName(people.find((p) => p.uid === current)?.name ?? 'them')) : null;
+  const byName = task.assignedBy && task.assignedBy !== current ? (task.assignedBy === me.uid ? 'you' : firstName(nameOn(list, task.assignedBy, me) ?? 'someone')) : null;
+  const hint = !current
+    ? 'Its reminders ring only on the phone of whoever created it.'
+    : `${byName ? `Assigned by ${byName}. ` : ''}Only ${assigneeName === 'you' ? 'your' : `${assigneeName}’s`} phone rings for its reminders.`;
+  return (
+    <label className="field">
+      <span className="field-label">
+        <UserIcon size={16} /> Assigned to
+      </span>
+      <select value={current} onChange={(e) => void set(e.target.value)}>
+        <option value="">Nobody</option>
+        {people.map((p) => (
+          <option key={p.uid} value={p.uid}>
+            {p.me ? `Me (${firstName(p.name)})` : p.name}
+          </option>
+        ))}
+        {gone && <option value={current}>Someone no longer on this list</option>}
+      </select>
+      <span className="muted small">{hint}</span>
+    </label>
+  );
+}
 
 function TitleEditor({ task }: { task: Task }) {
   const { value, setValue, flush, reset } = useDraft(task.title, (v) => {
@@ -525,7 +585,7 @@ function SubtaskTitle({ sub }: { sub: Task }) {
 }
 
 /**
- * Where the item lives: Location (Local / Cloud / Shared with me), then a
+ * Where the item lives: Location (Local / Cloud), then a
  * folder in that place, then a list in that folder. Picking the list moves it.
  */
 function PlaceEditor({ task, lists, folders }: { task: Task; lists: List[]; folders: Folder[] }) {
