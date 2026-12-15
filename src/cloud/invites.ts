@@ -225,39 +225,65 @@ export async function changeInviteRole(key: string, role: Role): Promise<void> {
 export async function acceptInvite(invite: Invite, me: CloudUser): Promise<void> {
   if (!me.email) throw new ShareError('Sign in with the email address that was invited.');
   if (!me.emailVerified) throw new ShareError('Verify your email address first (Settings → Cloud account).');
-  const { db: fs, fsMod } = await getFirebase();
+  const { db: fs, fsMod, auth } = await getFirebase();
   const person = { email: me.email.trim().toLowerCase(), name: me.name ?? null, role: invite.role };
-  const targets: [string, string][] =
+  const all: [string, string][] =
     invite.kind === 'folder' ? [['folders', invite.targetId], ...invite.listIds.map((id) => ['lists', id] as [string, string])] : [['lists', invite.targetId]];
   const joining = () => ({ [`people.${me.uid}`]: person, memberIds: fsMod.arrayUnion(me.uid), updatedAt: Date.now() });
   const inviteRef = fsMod.doc(fs, 'invites', invite.key);
+
+  // The rules check the "verified" mark in the sign-in itself: an address confirmed after signing
+  // in only counts once the sign-in is renewed.
+  const u = auth.currentUser;
+  if (u && !(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true).catch(() => undefined);
+
+  // Already in some of them (e.g. a list shared on its own before its folder was): the rules only let
+  // someone join what they are not in yet, so those are left out. Ones I can't read I'm not in.
+  const isIn = await Promise.all(
+    all.map(([coll, id]) =>
+      fsMod
+        .getDoc(fsMod.doc(fs, coll, id))
+        .then((d) => d.exists() && ((d.data().memberIds as string[] | undefined) ?? []).includes(me.uid))
+        .catch(() => false),
+    ),
+  );
+  const targets = all.filter((_, i) => !isIn[i]);
 
   try {
     const batch = fsMod.writeBatch(fs);
     for (const [coll, id] of targets) batch.update(fsMod.doc(fs, coll, id), joining());
     batch.delete(inviteRef);
     await batch.commit();
+    return;
   } catch (e) {
-    if (String((e as { code?: string }).code ?? '').includes('not-found')) {
-      // Something in the folder was deleted since the invitation: join what is still there.
-      let joined = 0;
-      for (const [coll, id] of targets) {
-        try {
-          await fsMod.updateDoc(fsMod.doc(fs, coll, id), joining());
-          joined++;
-        } catch {
-          /* gone */
-        }
-      }
-      if (!joined) {
-        await fsMod.deleteDoc(inviteRef).catch(() => undefined);
-        throw new ShareError('That list no longer exists.');
-      }
-      await fsMod.deleteDoc(inviteRef);
-      return;
-    }
-    throw e;
+    const code = codeOf(e);
+    if (!code.includes('not-found') && !code.includes('permission-denied')) throw e;
   }
+  // Something in it was deleted or changed since the invitation was sent: join what can still be joined.
+  let joined = isIn.filter(Boolean).length;
+  for (const [coll, id] of targets) {
+    try {
+      await fsMod.updateDoc(fsMod.doc(fs, coll, id), joining());
+      joined++;
+    } catch {
+      /* gone, or no longer offered */
+    }
+  }
+  if (!joined) {
+    throw new ShareError(`This invitation can't be accepted any more (“${invite.targetName}” was deleted or changed). Ask for a new one, or decline it.`);
+  }
+  await fsMod.deleteDoc(inviteRef).catch(() => undefined);
+}
+
+const codeOf = (e: unknown) => String((e as { code?: string })?.code ?? '');
+
+/** Plain words for a failed accept, decline or invite. */
+export function inviteErrorText(e: unknown, doing: string): string {
+  if (e instanceof ShareError) return e.message;
+  const code = codeOf(e);
+  if (code.includes('permission-denied')) return `Could not ${doing}: the cloud refused. Ask for a new invitation, or decline this one.`;
+  if (code.includes('unauthenticated')) return `Could not ${doing}: sign in again (Settings → Cloud account).`;
+  return `Could not ${doing}. Check your connection and try again.`;
 }
 
 export async function declineInvite(invite: Invite): Promise<void> {

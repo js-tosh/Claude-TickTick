@@ -35,7 +35,7 @@ const LEGACY_SNOOZE_IDS: [number, number] = [20000, 20999];
 const TASK_FOLLOW_IDS: [number, number] = [30000, 39999];
 const TEST_REMINDER_ID = 21000;
 /** "Jose assigned you a task": one id per task, so a repeat assignment replaces the earlier notice. */
-const ASSIGN_IDS: [number, number] = [22000, 22999];
+export const ASSIGN_IDS: [number, number] = [22000, 22999];
 const ACTION_TASK = 'TASK_REMINDER';
 const ACTION_HABIT = 'HABIT_REMINDER';
 /** A note's reminder: nothing to mark done, so Snooze only. */

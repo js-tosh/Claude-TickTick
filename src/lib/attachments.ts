@@ -7,10 +7,14 @@ import type { InkDoc } from './ink';
 
 /** Bigger files are refused: they would make the phone's database and backups heavy. */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
-/** Photos are scaled down so their longest side is at most this many pixels. */
-export const MAX_IMAGE_SIDE = 2560;
+/**
+ * Photos are scaled down so their longest side is at most this many pixels: still sharp on a
+ * phone, and small enough (well under 1 MB) to share through the cloud's free plan.
+ */
+export const MAX_IMAGE_SIDE = 2048;
 /** Photos smaller than this (and within MAX_IMAGE_SIDE) are kept exactly as they are. */
-const KEEP_IMAGE_BYTES = 1.5 * 1024 * 1024;
+const KEEP_IMAGE_BYTES = 1024 * 1024;
+const JPEG_QUALITY = 0.82;
 
 export interface PreparedFile {
   /** Only when the id must be known beforehand (a page written in the handwriting popup). */
@@ -90,8 +94,11 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
 
 async function scaleImage(file: File, type: string): Promise<{ file: Omit<PreparedFile, 'name'>; renamed: boolean } | null> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
-  // Turned the way the camera meant (EXIF orientation), so the saved copy isn't sideways.
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  // Turned the way the camera meant (EXIF orientation), so the saved copy isn't sideways. A very
+  // big photo may not fit in memory at full size: then let the decoder scale it down as it reads.
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() =>
+    createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: MAX_IMAGE_SIDE, resizeQuality: 'high' }),
+  );
   try {
     const { width, height } = bitmap;
     if (file.size <= KEEP_IMAGE_BYTES && Math.max(width, height) <= MAX_IMAGE_SIDE) {
@@ -107,7 +114,7 @@ async function scaleImage(file: File, type: string): Promise<{ file: Omit<Prepar
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, size.width, size.height);
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
     if (!blob) return null;
     // Re-encoding can make an already small file bigger; keep the original then.
     if (blob.size >= file.size && file.size <= MAX_ATTACHMENT_BYTES && Math.max(width, height) <= MAX_IMAGE_SIDE) {

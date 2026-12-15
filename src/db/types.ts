@@ -162,6 +162,8 @@ export interface Task {
   assignedAt?: number | null;
   /** The account that created it (cloud tasks). Missing: created on this device, or before this was kept. */
   createdBy?: string | null;
+  /** The account that last changed it (cloud tasks), shown as "Edited by". Missing: not signed in, or before this was kept. */
+  updatedBy?: string | null;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;
@@ -317,6 +319,10 @@ export interface Attachment {
   /** A handwritten page: its strokes, so it can be edited again and read as text. `data` is its picture. */
   ink?: InkDoc;
   createdAt: number;
+  /** Last change (added, renamed, or its contents replaced): what cloud sync compares. */
+  updatedAt: number;
+  /** When its contents (data, ink) last changed: the cloud copy is only re-uploaded when this moves. */
+  dataAt: number;
 }
 
 export type BackupAttachment = Omit<Attachment, 'data'> & { data: string };

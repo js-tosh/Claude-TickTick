@@ -1,6 +1,8 @@
 import Dexie from 'dexie';
 import { db } from './db';
 import { pruneAttachments } from './attachments';
+import { editStamp, getCurrentAccount } from './account';
+import { emitTaskEdit } from './editEvents';
 import { canEditList, DEFAULT_PRIORITY, type Folder, type ItemKind, type List, type Location, type Person, type Priority, type Repeat, type Task } from './types';
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/dates';
@@ -268,15 +270,13 @@ export interface NewTaskInput {
   assignedAt?: number | null;
 }
 
-/** The cloud account signed in on this device (set by src/cloud), recorded as the creator of new tasks. */
-let currentAccount: string | null = null;
-export function setCurrentAccount(uid: string | null): void {
-  currentAccount = uid;
-}
+export { setCurrentAccount } from './account';
 
 export async function createTask(input: NewTaskInput): Promise<Task> {
   await assertEditable(input.listId);
-  return createTaskUnchecked(input);
+  const task = await createTaskUnchecked(input);
+  if (input.parentId) emitTaskEdit({ taskId: input.parentId, part: 'subtasks' });
+  return task;
 }
 
 /** createTask without the view-only check: for use inside a transaction, where that check cannot run. */
@@ -307,11 +307,11 @@ async function createTaskUnchecked(input: NewTaskInput): Promise<Task> {
     repeat: input.repeat ?? 'none',
     reminderMinutes: input.reminderMinutes ?? null,
     reminderTime: input.reminderTime ?? null,
-    ...((input.createdBy ?? currentAccount) ? { createdBy: input.createdBy ?? currentAccount } : {}),
+    ...((input.createdBy ?? getCurrentAccount()) ? { createdBy: input.createdBy ?? getCurrentAccount() } : {}),
     ...(input.assigneeId ? { assigneeId: input.assigneeId, assignedBy: input.assignedBy ?? null, assignedAt: input.assignedAt ?? null } : {}),
     sortOrder,
     createdAt: now(),
-    updatedAt: now(),
+    ...editStamp(),
   };
   await db.tasks.add(task);
   return task;
@@ -367,11 +367,14 @@ export async function updateTask(id: string, patch: TaskPatch) {
   if (!(await isEditableTask(id))) throw new ReadOnlyError();
   if (patch.listId) await assertEditable(patch.listId);
   await updateTaskUnchecked(id, patch);
+  emitTaskEdit({ taskId: id, keys: Object.keys(patch) });
+  const parentId = (await db.tasks.get(id))?.parentId;
+  if (parentId) emitTaskEdit({ taskId: parentId, part: 'subtasks' });
 }
 
 /** updateTask without the view-only check: for use inside a transaction, where that check cannot run. */
 async function updateTaskUnchecked(id: string, patch: TaskPatch) {
-  const clean: TaskPatch & { updatedAt: number } = { ...patch, updatedAt: now() };
+  const clean: TaskPatch & { updatedAt: number; updatedBy?: string } = { ...patch, ...editStamp() };
   if (clean.tags) clean.tags = normalizeTags(clean.tags);
   if (clean.dueDate === null) clean.dueTime = null;
   // Changing when it is due or when to remind starts the reminder afresh: a snooze no longer applies.
@@ -379,11 +382,15 @@ async function updateTaskUnchecked(id: string, patch: TaskPatch) {
   if (retimed && !('reminderSnoozedUntil' in patch)) clean.reminderSnoozedUntil = null;
   // A note has nothing to tick off or repeat.
   if (clean.kind === 'note') Object.assign(clean, { status: 'open', completedAt: null, repeat: 'none' });
-  await db.transaction('rw', db.tasks, async () => {
+  await db.transaction('rw', db.tasks, db.attachments, async () => {
+    const before = patch.listId ? await db.tasks.get(id) : undefined;
     await db.tasks.update(id, clean);
     // Moving a parent task to another list moves its subtasks too.
-    if (patch.listId) {
-      await db.tasks.where('parentId').equals(id).modify({ listId: patch.listId, updatedAt: now() });
+    if (patch.listId && before && before.listId !== patch.listId) {
+      const subs = (await db.tasks.where('parentId').equals(id).primaryKeys()) as string[];
+      await db.tasks.where('parentId').equals(id).modify({ listId: patch.listId, ...editStamp() });
+      // Their attachments are now in another list: mark them changed, so cloud sync files them under it.
+      await db.attachments.where('taskId').anyOf([id, ...subs]).modify({ updatedAt: now() });
     }
   });
 }
@@ -417,20 +424,26 @@ export async function setTasksWontDo(ids: string[]): Promise<void> {
 
 async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promise<void> {
   if (!(await isEditableTask(id))) throw new ReadOnlyError();
+  const parentId = (await db.tasks.get(id))?.parentId;
+  await finishTaskUnchecked(id, status);
+  if (parentId) emitTaskEdit({ taskId: parentId, part: 'subtasks' });
+}
+
+async function finishTaskUnchecked(id: string, status: 'open' | 'done' | 'wontdo'): Promise<void> {
   await db.transaction('rw', [db.tasks, db.attachments], async () => {
     const task = await db.tasks.get(id);
     if (!task || task.kind === 'note') return;
     if (status === 'open') {
-      await db.tasks.update(id, { status: 'open', completedAt: null, updatedAt: now() });
+      await db.tasks.update(id, { status: 'open', completedAt: null, ...editStamp() });
       return;
     }
-    await db.tasks.update(id, { status, completedAt: now(), updatedAt: now() });
+    await db.tasks.update(id, { status, completedAt: now(), ...editStamp() });
     void clearDeliveredTaskReminders(id);
     // Finishing a parent finishes its open subtasks the same way.
     await db.tasks.where('parentId').equals(id).filter((t) => t.status === 'open').modify({
       status,
       completedAt: now(),
-      updatedAt: now(),
+      ...editStamp(),
     });
 
     if (task.repeat !== 'none' && task.dueDate && task.parentId === null) {
@@ -458,9 +471,10 @@ async function finishTask(id: string, status: 'open' | 'done' | 'wontdo'): Promi
           await createTaskUnchecked({ listId: next.listId, parentId: next.id, title: s.title, priority: s.priority });
         }
         // Photos and files move on with the task (copying them each time would fill the phone).
-        await db.attachments.where('taskId').equals(id).modify({ taskId: next.id });
+        // Their change time moves too, so the move is synced.
+        await db.attachments.where('taskId').equals(id).modify({ taskId: next.id, updatedAt: now() });
         // Stop the completed copy from spawning again if it gets un-done later.
-        await db.tasks.update(id, { repeat: 'none', updatedAt: now() });
+        await db.tasks.update(id, { repeat: 'none', ...editStamp() });
       }
     }
   });
@@ -477,7 +491,7 @@ export async function moveTasks(ids: string[], listId: string): Promise<void> {
   for (const id of ids) if (await isEditableTask(id)) movable.push(id);
   ids = movable;
   const chosen = new Set(ids);
-  await db.transaction('rw', db.tasks, async () => {
+  await db.transaction('rw', db.tasks, db.attachments, async () => {
     for (const id of ids) {
       const task = await db.tasks.get(id);
       if (!task) continue;
@@ -507,6 +521,7 @@ export async function deleteTasks(ids: string[]): Promise<void> {
 
 export async function deleteTask(id: string) {
   if (!(await isEditableTask(id))) throw new ReadOnlyError();
+  const parentId = (await db.tasks.get(id))?.parentId;
   void clearDeliveredTaskReminders(id);
   await db.transaction('rw', db.tasks, async () => {
     await db.tasks.where('parentId').equals(id).delete();
@@ -514,6 +529,7 @@ export async function deleteTask(id: string) {
   });
   // Its photos and files (and its subtasks') go with it.
   await pruneAttachments();
+  if (parentId) emitTaskEdit({ taskId: parentId, part: 'subtasks' });
 }
 
 export async function deleteCompletedInList(listId: string) {
@@ -529,7 +545,7 @@ export async function deleteTagEverywhere(tag: string) {
     .equals(tag)
     .modify((t) => {
       t.tags = t.tags.filter((x) => x !== tag);
-      t.updatedAt = now();
+      Object.assign(t, editStamp());
     });
 }
 
@@ -541,7 +557,7 @@ export async function renameTagEverywhere(from: string, to: string) {
     .equals(from)
     .modify((t) => {
       t.tags = normalizeTags(t.tags.map((x) => (x === from ? target : x)));
-      t.updatedAt = now();
+      Object.assign(t, editStamp());
     });
 }
 
@@ -558,7 +574,7 @@ export async function moveTaskBefore(taskId: string, beforeTaskId: string | null
     const base = Math.min(...siblings.map((t) => t.sortOrder));
     for (let i = 0; i < ordered.length; i++) {
       // Only the tasks that actually moved change (and are synced).
-      if (ordered[i].sortOrder !== base + i) await db.tasks.update(ordered[i].id, { sortOrder: base + i, updatedAt: now() });
+      if (ordered[i].sortOrder !== base + i) await db.tasks.update(ordered[i].id, { sortOrder: base + i, ...editStamp() });
     }
   });
 }

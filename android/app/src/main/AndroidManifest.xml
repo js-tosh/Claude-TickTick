@@ -201,6 +201,11 @@
 
         <!-- Notification buttons that work without opening the app (watch, lock screen). -->
         <receiver android:name=".NotificationActions" android:exported="false" />
+        <!-- Looks for tasks newly assigned to you while the app is closed (AssignmentCheck.java). -->
+        <service
+            android:name=".AssignmentCheck"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -227,4 +232,6 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Short buzz when a habit is checked in and when the timer rings in the foreground. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Keeps the check for newly assigned tasks running after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

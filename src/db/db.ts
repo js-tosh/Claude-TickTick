@@ -45,6 +45,22 @@ export class TasksDB extends Dexie {
     this.version(5).stores({
       attachments: 'id, taskId',
     });
+    // Version 6: attachments sync with cloud lists. They get change times, and an index that lists
+    // them (task, last change, size) without reading their contents.
+    this.version(6)
+      .stores({
+        attachments: 'id, taskId, [taskId+updatedAt+size]',
+      })
+      .upgrade((tx) =>
+        tx
+          .table('attachments')
+          .toCollection()
+          .modify((a: { createdAt?: number; updatedAt?: number; dataAt?: number }) => {
+            const at = a.createdAt ?? Date.now();
+            if (typeof a.updatedAt !== 'number') a.updatedAt = at;
+            if (typeof a.dataAt !== 'number') a.dataAt = at;
+          }),
+      );
   }
 }
 

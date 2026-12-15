@@ -3,8 +3,8 @@ rules_version = '2';
 // Just Task-it.
 //
 // Folders and lists: the owner can do everything; people the owner shared with can read, and can
-// leave. Tasks (and notes) have no sharing of their own: they follow their list. Someone who
-// was invited by email can join by editing the list or folder to add themselves, once, with the
+// leave. Tasks (and notes) and their attachments have no sharing of their own: they follow their
+// list. Someone who was invited by email can join by editing the list or folder to add themselves, once, with the
 // role the invitation names (and only with a verified email address).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -127,6 +127,53 @@ service cloud.firestore {
       allow create: if taskOk(id);
       allow update: if canEditList(resource.data.listId) && taskOk(id);
       allow delete: if signedIn() && (resource == null || resource.data.ownerId == request.auth.uid || canEditList(resource.data.listId));
+    }
+
+    // ---- attachments: they belong to their task's list, like tasks -----------------------------
+    // attachments/{id} describes one (name, type, size, task, list); attachmentParts/{id}_{n} hold
+    // its contents in pieces. Both carry the list and its owner, so each is checked on its own.
+
+    function inListOk(d) {
+      return d.listId is string && canEditList(d.listId) && d.ownerId == listOwner(d.listId);
+    }
+    function attachmentOk(id) {
+      let d = request.resource.data;
+      return d.id == id
+        && d.taskId is string
+        && d.name is string && d.name.size() <= 500
+        && d.updatedAt is number
+        && d.dataAt is number
+        && d.parts is int && d.parts >= 0 && d.parts <= 12
+        && inListOk(d);
+    }
+    function partOk(id) {
+      let d = request.resource.data;
+      return d.attachmentId is string
+        && d.i is int && d.i >= 0 && d.i < 12
+        && id == d.attachmentId + '_' + string(d.i)
+        && d.part is string && d.part.size() <= 800000
+        && d.dataAt is number
+        && inListOk(d);
+    }
+    function canReadItem(data) {
+      return signedIn() && (data.ownerId == request.auth.uid || canReadList(data.listId));
+    }
+    function canRemoveItem() {
+      return signedIn() && (resource == null || resource.data.ownerId == request.auth.uid || canEditList(resource.data.listId));
+    }
+
+    match /attachments/{id} {
+      allow read: if canReadItem(resource.data);
+      allow create: if attachmentOk(id);
+      allow update: if canEditList(resource.data.listId) && attachmentOk(id);
+      allow delete: if canRemoveItem();
+    }
+
+    match /attachmentParts/{id} {
+      allow read: if canReadItem(resource.data);
+      allow create: if partOk(id);
+      allow update: if canEditList(resource.data.listId) && partOk(id);
+      allow delete: if canRemoveItem();
     }
 
     // ---- invitations ---------------------------------------------------------------------------

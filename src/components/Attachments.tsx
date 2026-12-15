@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { Attachment, List } from '../db/types';
 import { addAttachments, deleteAttachment } from '../db/attachments';
-import { locationOf } from '../db/types';
+import { locationOf, sharedWith } from '../db/types';
+import { SYNC_LIMIT_TEXT, syncsToCloud, useAttachmentSyncStatus } from '../cloud/attachmentSync';
 import { AttachmentTooBigError, canPreview, fileBadge, formatSize, MAX_ATTACHMENT_BYTES, prepareFile, type PreparedFile } from '../lib/attachments';
 import { openElsewhere, shareAttachment } from '../lib/openAttachment';
 import { isNative } from '../lib/platform';
@@ -155,7 +156,6 @@ function AttachmentTile({ att, readOnly }: { att: Attachment; readOnly?: boolean
 /** The Attachments section of the task editor: thumbnails, then the buttons to add more. */
 export function AttachmentsField({ taskId, list, readOnly }: { taskId: string; list: List | undefined; readOnly: boolean }) {
   const attachments = useAttachments(taskId) ?? [];
-  const synced = list ? locationOf(list) !== 'local' : false;
   if (readOnly && !attachments.length) return null;
   return (
     <div className="field attachments-field">
@@ -164,9 +164,32 @@ export function AttachmentsField({ taskId, list, readOnly }: { taskId: string; l
       </span>
       <AttachmentGrid attachments={attachments} readOnly={readOnly} />
       {!readOnly && <AttachButtons taskId={taskId} />}
-      {synced && attachments.length > 0 && <span className="muted small">Attachments stay on this phone. They aren't uploaded to the cloud or shared.</span>}
+      {list && attachments.length > 0 && <CloudNote list={list} attachments={attachments} />}
     </div>
   );
+}
+
+/** Under the attachments of a Cloud list's task: who has them, and which ones stay on this phone. */
+function CloudNote({ list, attachments }: { list: List; attachments: Attachment[] }) {
+  const status = useAttachmentSyncStatus();
+  if (locationOf(list) === 'local') return null;
+  const big = attachments.filter((a) => !syncsToCloud(a)).map((a) => `“${a.name}”`);
+  if (status.refused) {
+    return (
+      <span className="muted small" role="status">
+        The cloud refused these attachments, so the others in this list can't see them yet. Publish the latest security rules in Firebase (Firestore Database → Rules).
+      </span>
+    );
+  }
+  if (big.length) {
+    const one = big.length === 1;
+    return (
+      <span className="muted small">
+        {big.join(', ')} {one ? 'is' : 'are'} over {SYNC_LIMIT_TEXT}, so {one ? 'it stays' : 'they stay'} on this phone and {one ? "isn't" : "aren't"} shared.
+      </span>
+    );
+  }
+  return sharedWith(list) > 0 ? <span className="muted small">Everyone in this list sees these attachments.</span> : null;
 }
 
 /** Full-size view of one attachment, with Open in another app, Share and Remove. */

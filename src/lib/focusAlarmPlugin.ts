@@ -60,8 +60,28 @@ export interface FocusAlarmPlugin {
   openFile(options: { uri: string; mime: string }): Promise<void>;
   /** Every notification id planned per task, so a widget or watch button can cancel what is still to come. */
   setTaskAlarmIds(options: { ids: Record<string, number[]> }): Promise<void>;
+  /**
+   * Have the phone look for tasks assigned to this account while the app is closed (about every
+   * 15 minutes) and announce them. An empty uid stops it.
+   */
+  setAssignmentWatch(options: AssignmentWatch): Promise<void>;
+  /** The app announced these assignments itself (task id → when assigned): the check won't again. */
+  markAssignmentsSeen(options: { seen: Record<string, number> }): Promise<void>;
+  /** Assignments announced already, here or by that check: task id → when it was assigned. */
+  assignmentsSeen(): Promise<{ seen: Record<string, number> }>;
   addListener(event: 'queuedActions', fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: 'launchAction', fn: (launch: LaunchAction) => void): Promise<PluginListenerHandle>;
+}
+
+export interface AssignmentWatch {
+  uid: string;
+  refreshToken?: string;
+  apiKey?: string;
+  projectId?: string;
+  /** Lists other people own and shared with me (my own are found by owner). */
+  lists?: string[];
+  /** First names by account id, for "Lucía assigned you a task". */
+  names?: Record<string, string>;
 }
 
 /** The app was opened by a widget button or a task reminder, to do something. */
@@ -158,6 +178,9 @@ const webStub: FocusAlarmPlugin = {
   takeLaunchAction: async () => ({}),
   setWidgetData: async () => undefined,
   setTaskAlarmIds: async () => undefined,
+  setAssignmentWatch: async () => undefined,
+  markAssignmentsSeen: async () => undefined,
+  assignmentsSeen: async () => ({ seen: {} }),
   openFile: async () => undefined,
   addListener: async () => ({ remove: async () => undefined }),
 };

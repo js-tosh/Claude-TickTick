@@ -25,7 +25,9 @@ import {
   SNOOZE_MORE_ACTION_ID,
 } from './lib/notifications';
 import { notifyAssigned } from './lib/notifications';
-import { firstName, nameOn, newAssignments, remindsHere } from './lib/people';
+import { firstName, membersOf, nameOn, newAssignments, remindsHere } from './lib/people';
+import { announcedHere, announcedInBackground, watchAssignments } from './lib/assignmentWatch';
+import { locationOf, sharedWith } from './db/types';
 import { useAuth } from './cloud';
 import { setTaskDone, snoozeTask } from './db/repo';
 import { confirmFocusPhase, skipFocusBreak } from './state/focusTimer';
@@ -191,16 +193,45 @@ function AssignmentNotices({ tasks, lists }: { tasks: Task[]; lists: List[] }) {
   );
   useEffect(() => {
     if (!isNative || !user || !key) return;
-    const seen = readSeenAssignments();
-    const fresh = newAssignments(tasks, user.uid, seen);
-    if (!fresh.length) return;
-    const listById = new Map(lists.map((l) => [l.id, l]));
-    const me = { uid: user.uid, name: user.name, email: user.email };
-    void notifyAssigned(fresh.map((task) => ({ task, by: firstName(nameOn(listById.get(task.listId), task.assignedBy, me) ?? 'Someone') })));
-    for (const t of fresh) seen[t.id] = t.assignedAt ?? Date.now();
-    writeSeenAssignments(seen, new Set(tasks.map((t) => t.id)));
+    let live = true;
+    void (async () => {
+      // Those the phone already announced while the app was closed count as seen.
+      const seen = readSeenAssignments();
+      for (const [id, at] of Object.entries(await announcedInBackground())) seen[id] = Math.max(seen[id] ?? 0, at);
+      if (!live) return;
+      const fresh = newAssignments(tasks, user.uid, seen);
+      if (fresh.length) {
+        const listById = new Map(lists.map((l) => [l.id, l]));
+        const me = { uid: user.uid, name: user.name, email: user.email };
+        void notifyAssigned(fresh.map((task) => ({ task, by: firstName(nameOn(listById.get(task.listId), task.assignedBy, me) ?? 'Someone') })));
+        const now: Record<string, number> = {};
+        for (const t of fresh) now[t.id] = seen[t.id] = t.assignedAt ?? Date.now();
+        announcedHere(now);
+      }
+      writeSeenAssignments(seen, new Set(tasks.map((t) => t.id)));
+    })();
+    return () => {
+      live = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // While the app is closed, the phone checks for new assignments itself: tell it what to look at.
+  const watch = useMemo(() => {
+    if (!user) return null;
+    const me = { uid: user.uid, name: user.name, email: user.email };
+    const names: Record<string, string> = {};
+    for (const l of lists) if (sharedWith(l)) for (const m of membersOf(l, me)) if (!m.me) names[m.uid] = firstName(m.name);
+    const shared = lists.filter((l) => locationOf(l) === 'shared').map((l) => l.id).sort();
+    return { uid: user.uid, shared, names, key: `${user.uid}|${shared.join(',')}|${JSON.stringify(names)}` };
+  }, [user, lists]);
+  const watchKey = watch?.key ?? '';
+  useEffect(() => {
+    // Not signed in (yet): leave it as it is. Signing out stops it (signOutAndClear).
+    if (!isNative || !watch) return;
+    void watchAssignments(watch.uid, watch.shared, watch.names).then(() => announcedHere(readSeenAssignments()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchKey]);
   return null;
 }
 

@@ -5,19 +5,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * on blur (call flush), and when the component unmounts — so closing the task
  * panel with the Android back button or Escape never drops an edit.
  */
-export function useDraft(initial: string, commit: (value: string) => void, delayMs = 600, opts: { follow?: boolean } = {}) {
+export function useDraft(initial: string, commit: (value: string) => unknown, delayMs = 600, opts: { follow?: boolean } = {}) {
   const [value, setValue] = useState(initial);
   const latest = useRef(value);
   latest.current = value;
   const saved = useRef(initial);
   const commitRef = useRef(commit);
   commitRef.current = commit;
+  /** The last save, while it is being written. */
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
 
   const flush = useCallback(() => {
     if (latest.current === saved.current) return;
     saved.current = latest.current;
-    commitRef.current(latest.current);
+    pending.current = Promise.resolve(commitRef.current(latest.current)).catch(() => undefined);
   }, []);
+
+  /** Save what was typed, and wait until it is written (e.g. before checking for unsaved changes). */
+  const settle = useCallback(async () => {
+    flush();
+    await pending.current;
+  }, [flush]);
 
   /** Replace the draft without saving (e.g. revert an invalid edit). */
   const reset = useCallback((v: string) => {
@@ -45,5 +53,5 @@ export function useDraft(initial: string, commit: (value: string) => void, delay
     setValue(initial);
   }, [initial, follow]);
 
-  return { value, setValue, flush, reset };
+  return { value, setValue, flush, reset, settle };
 }

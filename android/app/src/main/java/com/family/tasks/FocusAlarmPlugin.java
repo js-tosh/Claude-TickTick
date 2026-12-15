@@ -22,6 +22,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
@@ -343,6 +344,50 @@ public class FocusAlarmPlugin extends Plugin {
         JSObject ids = call.getObject("ids");
         NotificationActions.setTaskAlarmIds(getContext(), ids == null ? "{}" : ids.toString());
         call.resolve();
+    }
+
+    /**
+     * Watch for tasks assigned to the signed-in account while the app is closed (AssignmentCheck).
+     * { uid, refreshToken, apiKey, projectId, lists: [shared list ids], names: {uid: name} }; an empty uid stops it.
+     */
+    @PluginMethod
+    public void setAssignmentWatch(PluginCall call) {
+        try {
+            JSONObject cfg = new JSONObject()
+                .put("uid", call.getString("uid", ""))
+                .put("refreshToken", call.getString("refreshToken", ""))
+                .put("apiKey", call.getString("apiKey", ""))
+                .put("projectId", call.getString("projectId", ""));
+            JSArray lists = call.getArray("lists");
+            if (lists != null) cfg.put("lists", lists);
+            JSObject names = call.getObject("names");
+            if (names != null) cfg.put("names", names);
+            AssignmentCheck.configure(getContext(), cfg);
+        } catch (Exception e) {
+            call.reject("Could not set up the assignment check");
+            return;
+        }
+        call.resolve();
+    }
+
+    /** The app announced these assignments itself: { seen: {taskId: assignedAt} }. */
+    @PluginMethod
+    public void markAssignmentsSeen(PluginCall call) {
+        JSObject seen = call.getObject("seen");
+        if (seen != null) AssignmentCheck.markSeen(getContext(), seen);
+        call.resolve();
+    }
+
+    /** Assignments already announced (here or by the background check): task id → when assigned. */
+    @PluginMethod
+    public void assignmentsSeen(PluginCall call) {
+        JSObject out = new JSObject();
+        try {
+            out.put("seen", new JSObject(AssignmentCheck.seen(getContext()).toString()));
+        } catch (Exception e) {
+            out.put("seen", new JSObject());
+        }
+        call.resolve(out);
     }
 
     /** The app is about to plan task reminders itself: drop those posted from a watch or lock screen. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { acceptInvite, declineInvite, friendlyAuthError, refreshVerification, resendVerification, ShareError, useAuth, useInvites, type Invite } from '../cloud';
+import { acceptInvite, declineInvite, inviteErrorText, friendlyAuthError, refreshVerification, resendVerification, useAuth, useInvites, type Invite } from '../cloud';
 import { useUI } from '../state/ui';
 
 /** Invitations other people sent me: accept (join the list or folder) or decline. */
@@ -16,7 +16,7 @@ export function InvitationsCard() {
       await acceptInvite(invite, user);
       showToast(`Joined "${invite.targetName}"`);
     } catch (e) {
-      showToast(e instanceof ShareError ? e.message : 'Could not accept the invitation. Check your connection and try again.');
+      showToast(inviteErrorText(e, 'accept the invitation'));
     } finally {
       setBusy(null);
     }

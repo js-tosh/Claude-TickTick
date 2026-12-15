@@ -20,6 +20,8 @@ import { locationOf, type Folder, type List, type Person, type Task } from '../d
 import { createStore, useStore } from './store';
 import { firestoreRemote, KINDS, MAX_BATCH, type Kind, type RemoteStore, type RemoteWatch, type Source } from './remote';
 import { planSync, type Plan, type SyncDoc } from './syncPlan';
+import { pruneAttachments } from '../db/attachments';
+import { attachmentsUnsynced, firestoreAttachments, flushAttachments, startAttachmentSync, stopAttachmentSync, type AttachmentRemote } from './attachmentSync';
 
 export interface SyncStatus {
   phase: 'off' | 'starting' | 'synced' | 'syncing' | 'offline' | 'error';
@@ -250,6 +252,7 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
     const tables = { folders: db.folders, lists: db.lists, tasks: db.tasks } as unknown as Record<Kind, Table<SyncDoc, string>>;
     const empty = KINDS.every((k) => !p[k].pull.length && !p[k].localDelete.length && !p[k].settled.size && !p[k].forget.length);
     if (empty) return;
+    const removing = p.tasks.localDelete.length > 0 || p.lists.localDelete.length > 0;
     await db.transaction('rw', [db.folders, db.lists, db.tasks, db.syncShadow], async () => {
       for (const kind of KINDS) {
         const plan = p[kind];
@@ -285,6 +288,8 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
         if (drop.length) await db.syncShadow.bulkDelete(drop);
       }
     });
+    // Tasks deleted elsewhere (or whose list went) take their attachments with them.
+    if (removing) await pruneAttachments();
   }
 
   function send(p: Record<Kind, Plan>, listsHere: Map<string, List>) {
@@ -471,7 +476,8 @@ async function countUnshadowed(): Promise<number> {
       if (shadow.get(keyOf(kind, d.id)) !== d.updatedAt) n++;
     }
   }
-  for (const key of shadow.keys()) if (!seen.has(key)) n++;
+  // Only folders, lists and tasks: attachments keep their own count (attachmentSync.ts).
+  for (const key of shadow.keys()) if (!seen.has(key) && KINDS.some((k) => key.startsWith(`${k}:`))) n++;
   return n;
 }
 
@@ -492,10 +498,16 @@ export async function purgeCloudData(): Promise<void> {
     await db.folders.bulkDelete(cloudFolders);
     await db.syncShadow.clear();
   });
+  // Their photos, files and handwritten pages too.
+  await pruneAttachments();
 }
 
 /** Called when the signed-in user appears: start syncing their account. */
-export async function startSync(user: SyncIdentity, remote: RemoteStore = firestoreRemote): Promise<void> {
+export async function startSync(
+  user: SyncIdentity,
+  remote: RemoteStore = firestoreRemote,
+  attachments: AttachmentRemote = firestoreAttachments,
+): Promise<void> {
   const mine = ++generation;
   engine?.stop();
   engine = null;
@@ -514,23 +526,29 @@ export async function startSync(user: SyncIdentity, remote: RemoteStore = firest
   }
   if (mine !== generation) return;
   engine = startEngine(remote, user);
+  startAttachmentSync(user.uid, attachments);
 }
 
 export function stopSync(): void {
   generation++;
   engine?.stop();
   engine = null;
+  stopAttachmentSync();
   syncStatus.set(OFF);
 }
 
 /** Changes on this phone that the cloud has not confirmed yet (0 when not syncing). */
 export async function unsyncedCount(): Promise<number> {
-  return engine ? engine.unsynced() : 0;
+  if (!engine) return 0;
+  const [items, attachments] = await Promise.all([engine.unsynced(), attachmentsUnsynced()]);
+  return items + attachments;
 }
 
 /** Try to get everything confirmed by the cloud, for up to `ms`. */
 export async function flushSync(ms = 6000): Promise<boolean> {
-  return engine ? engine.flush(ms) : true;
+  if (!engine) return true;
+  const [items, attachments] = await Promise.all([engine.flush(ms), flushAttachments(ms)]);
+  return items && attachments;
 }
 
 export function forgetAccount(): void {

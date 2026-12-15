@@ -308,11 +308,109 @@ describe('sharing a folder', () => {
     await assertFails(db.collection('tasks').where('listId', '==', 'Loose').get());
   });
 
+  it('joins a folder when already in one of its lists: that list is left out (the bug: one refused write sank it all)', async () => {
+    await seed(async (db) => {
+      await setup(db);
+      await db.collection('lists').doc('L1').update({ 'people.bob': { email: 'bob@x.com', role: 'edit', name: null }, memberIds: FieldValue.arrayUnion('bob') });
+    });
+    const db = bob();
+    const batchWith = (ids) => {
+      const batch = db.batch();
+      for (const [coll, id] of ids) {
+        batch.update(db.collection(coll).doc(id), { 'people.bob': { email: 'bob@x.com', role: 'edit', name: null }, memberIds: FieldValue.arrayUnion('bob'), updatedAt: 5 });
+      }
+      batch.delete(db.collection('invites').doc(inviteDoc('folder', 'F', 'bob@x.com')));
+      return batch.commit();
+    };
+    await assertFails(batchWith([['folders', 'F'], ['lists', 'L1'], ['lists', 'L2']]));
+    await assertSucceeds(batchWith([['folders', 'F'], ['lists', 'L2']]));
+  });
+
   it('lets the owner add a new list to a shared folder with the same people', async () => {
     await seed(setup);
     await assertSucceeds(join(bob(), 'folders', 'F', 'edit'));
     const people = { bob: { email: 'bob@x.com', role: 'edit', name: null } };
     await assertSucceeds(alice().collection('lists').doc('L3').set(list('L3', { folderId: 'F', people, memberIds: ['alice', 'bob'] })));
     await assertSucceeds(bob().collection('tasks').doc('T3').set(task('T3', 'L3')));
+  });
+});
+
+describe('attachments', () => {
+  const people = (role) => ({ bob: { email: 'bob@x.com', role, name: null } });
+  const setup = (role) => async (db) => {
+    await db.collection('lists').doc('L').set(list('L', { people: people(role), memberIds: ['alice', 'bob'] }));
+    await db.collection('lists').doc('Other').set(list('Other'));
+    await db.collection('tasks').doc('T').set(task('T', 'L'));
+    await db.collection('attachments').doc('A').set(meta('A', 'L'));
+    await db.collection('attachmentParts').doc('A_0').set(part('A', 0, 'L'));
+  };
+  const meta = (id, listId, extra = {}) => ({
+    id, taskId: 'T', listId, ownerId: 'alice', name: 'page.png', type: 'image/png', size: 3, createdAt: 1, updatedAt: 1, dataAt: 1, parts: 1, ...extra,
+  });
+  const part = (attachmentId, i, listId, extra = {}) => ({ attachmentId, i, listId, ownerId: 'alice', dataAt: 1, part: '{"d":"AAAA"}', ...extra });
+  /** An attachment saved the way the app does it: its parts and its description in one batch. */
+  const save = (db, id, listId, extra = {}) => {
+    const batch = db.batch();
+    batch.set(db.collection('attachmentParts').doc(`${id}_0`), part(id, 0, listId, extra));
+    batch.set(db.collection('attachments').doc(id), meta(id, listId, extra));
+    return batch.commit();
+  };
+
+  it('lets the owner add, read, find, change and delete them', async () => {
+    await seed(setup('edit'));
+    const db = alice();
+    await assertSucceeds(save(db, 'B', 'L'));
+    await assertSucceeds(db.collection('attachments').where('ownerId', '==', 'alice').get());
+    await assertSucceeds(db.collection('attachmentParts').doc('B_0').get());
+    await assertSucceeds(save(db, 'B', 'L', { dataAt: 2, updatedAt: 2 }));
+    const batch = db.batch();
+    batch.delete(db.collection('attachments').doc('B'));
+    batch.delete(db.collection('attachmentParts').doc('B_0'));
+    await assertSucceeds(batch.commit());
+  });
+
+  it('lets someone with the edit role add, change and remove them, still owned by the list’s owner', async () => {
+    await seed(setup('edit'));
+    const db = bob();
+    await assertSucceeds(db.collection('attachments').where('listId', '==', 'L').get());
+    await assertSucceeds(db.collection('attachmentParts').doc('A_0').get());
+    await assertSucceeds(save(db, 'A', 'L', { dataAt: 5, updatedAt: 5 })); // an edited handwritten page
+    await assertSucceeds(save(db, 'C', 'L'));
+    await assertFails(save(db, 'D', 'L', { ownerId: 'bob' }));
+    await assertFails(save(db, 'E', 'Other'));
+    await assertSucceeds(db.collection('attachments').doc('C').delete());
+    await assertSucceeds(db.collection('attachmentParts').doc('C_0').delete());
+  });
+
+  it('refuses malformed ones: a part under the wrong name, too many parts, no list', async () => {
+    await seed(setup('edit'));
+    const db = alice();
+    await assertFails(db.collection('attachmentParts').doc('A_7').set(part('A', 1, 'L')));
+    await assertFails(db.collection('attachmentParts').doc('A_12').set(part('A', 12, 'L')));
+    await assertFails(db.collection('attachments').doc('F').set(meta('F', 'L', { parts: 13 })));
+    await assertFails(db.collection('attachments').doc('G').set(meta('G', 'L', { id: 'other' })));
+    await assertFails(db.collection('attachments').doc('H').set(meta('H', 'Missing')));
+  });
+
+  it('lets someone with the view role see them, but not change or remove them', async () => {
+    await seed(setup('view'));
+    const db = bob();
+    await assertSucceeds(db.collection('attachments').where('listId', '==', 'L').get());
+    await assertSucceeds(db.collection('attachmentParts').doc('A_0').get());
+    await assertFails(save(db, 'A', 'L', { dataAt: 5, updatedAt: 5 }));
+    await assertFails(save(db, 'C', 'L'));
+    await assertFails(db.collection('attachments').doc('A').delete());
+    await assertFails(db.collection('attachmentParts').doc('A_0').delete());
+  });
+
+  it('keeps them from strangers, and from people the list is no longer shared with', async () => {
+    await seed(setup('edit'));
+    await assertFails(carol().collection('attachments').where('listId', '==', 'L').get());
+    await assertFails(carol().collection('attachments').doc('A').get());
+    await assertFails(carol().collection('attachmentParts').doc('A_0').get());
+    await assertFails(save(carol(), 'C', 'L'));
+    await assertSucceeds(alice().collection('lists').doc('L').update({ 'people.bob': FieldValue.delete(), memberIds: FieldValue.arrayRemove('bob'), updatedAt: 10 }));
+    await assertFails(bob().collection('attachments').where('listId', '==', 'L').get());
+    await assertFails(bob().collection('attachmentParts').doc('A_0').get());
   });
 });

@@ -7,6 +7,7 @@ import { authStore, setUserHandler, startCloud, firebaseSignOut } from './auth';
 import { startInvites, stopInvites } from './invites';
 import { flushSync, forgetAccount, purgeCloudData, startSync, stopSync, unsyncedCount } from './sync';
 import { setCurrentAccount } from '../db/repo';
+import { watchAssignments } from '../lib/assignmentWatch';
 
 export {
   useAuth,
@@ -26,6 +27,7 @@ export {
   changeInviteRole,
   acceptInvite,
   declineInvite,
+  inviteErrorText,
   openEmailApp,
   shareInviteText,
   inviteMessage,
@@ -73,6 +75,8 @@ export async function signOutAndClear(): Promise<void> {
   stopSync();
   await purgeCloudData();
   forgetAccount();
+  // The phone stops looking for tasks assigned to this account.
+  await watchAssignments(null);
   await firebaseSignOut();
 }
 

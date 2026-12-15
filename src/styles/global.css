@@ -1182,6 +1182,43 @@ input.subtask-title:focus {
   margin-top: 16px;
 }
 
+/* "Save your changes?" when leaving the task editor */
+.save-prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.save-prompt {
+  width: min(100%, 400px);
+  background: var(--bg-elev);
+  color: var(--text);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 18px 20px 14px;
+}
+.save-prompt h2 {
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.save-prompt p {
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.save-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.save-prompt-actions .danger-text {
+  margin-right: auto;
+}
+
 /* ---------------------------------------------------------------------------
    Modal
 --------------------------------------------------------------------------- */

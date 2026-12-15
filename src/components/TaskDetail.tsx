@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
@@ -17,6 +17,8 @@ import { NotesEditor } from './NotesEditor';
 import { NewTaskForm } from './NewTaskForm';
 import { useAuth } from '../cloud';
 import { assignable, firstName, nameOn } from '../lib/people';
+import { discardChanges, takeSnapshot, trackEdits, unsavedChanges, type Snapshot, type Touched } from '../db/editSession';
+import { SettleContext, useSettleOnLeave, type Settle } from './editSession';
 import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, UserIcon, WontDoIcon } from './Icons';
 
 interface Props {
@@ -28,11 +30,31 @@ interface Props {
 export function TaskDetail({ taskId, lists, folders }: Props) {
   const task = useTask(taskId);
   const subtasks = useSubtasks(taskId);
-  const { selectTask, openDialog, newTaskId } = useUI();
+  const { selectTask, openDialog, newTaskId, showToast } = useUI();
   const parent = useTask(task?.parentId ?? null);
   // Just made with "open the full editor": the short form first (it handles Back itself).
   const simple = !!task && newTaskId === task.id && canEditList(lists.find((l) => l.id === task.listId));
-  useBackHandler(!simple, () => selectTask(null));
+  const session = useEditSession(taskId);
+  /** Leaving with changes: what to do once the person has answered "Save your changes?". */
+  const [asking, setAsking] = useState<{ then: () => void } | null>(null);
+  useEffect(() => setAsking(null), [taskId]);
+  const checking = useRef(false);
+  const leave = (then: () => void) => {
+    if (checking.current) return;
+    checking.current = true;
+    session
+      .hasChanges()
+      .then(
+        (changed) => (changed ? setAsking({ then }) : then()),
+        () => then(),
+      )
+      .finally(() => {
+        checking.current = false;
+      });
+  };
+  const close = () => leave(() => selectTask(null));
+  useBackHandler(!simple && !asking, close);
+  useBackHandler(!!asking, () => setAsking(null));
 
   if (!task) {
     return (
@@ -66,9 +88,10 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
     });
 
   return (
+    <SettleContext.Provider value={session.settles}>
     <aside className="detail" aria-label="Task details">
       <header className="detail-header">
-        <button type="button" className="icon-btn detail-back" onClick={() => selectTask(null)} aria-label="Back to list">
+        <button type="button" className="icon-btn detail-back" onClick={close} aria-label="Back to list">
           <ArrowLeftIcon />
         </button>
         {parent ? (
@@ -95,7 +118,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
               <TrashIcon />
             </button>
           )}
-          <button type="button" className="icon-btn detail-close" onClick={() => selectTask(null)} aria-label="Close details">
+          <button type="button" className="icon-btn detail-close" onClick={close} aria-label="Close details">
             <CloseIcon />
           </button>
         </div>
@@ -234,13 +257,133 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           </div>
         )}
 
-        <div className="detail-footer muted">
-          Created {new Date(task.createdAt).toLocaleString()}
-          {task.completedAt && <> · Completed {new Date(task.completedAt).toLocaleString()}</>}
-        </div>
+        <TaskFooter task={task} list={list} />
         </fieldset>
       </div>
+      {asking && (
+        <SavePrompt
+          onSave={() => {
+            setAsking(null);
+            asking.then();
+          }}
+          onDiscard={async () => {
+            setAsking(null);
+            try {
+              await session.discard();
+            } catch {
+              showToast("Couldn't undo all of the changes.");
+            }
+            asking.then();
+          }}
+          onKeep={() => setAsking(null)}
+        />
+      )}
     </aside>
+    </SettleContext.Provider>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/**
+ * The editor saves as you go; this remembers the task as it was when it opened,
+ * and what was changed here since, so leaving can ask "Save your changes?".
+ */
+function useEditSession(taskId: string) {
+  const settles = useMemo(() => new Set<Settle>(), []);
+  const state = useRef<{ snap: Snapshot | null; touched: Touched } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const tracker = trackEdits(taskId);
+    const current: { snap: Snapshot | null; touched: Touched } = { snap: null, touched: tracker.touched };
+    state.current = current;
+    void takeSnapshot(taskId).then((snap) => {
+      if (live) current.snap = snap;
+    });
+    return () => {
+      live = false;
+      tracker.stop();
+    };
+  }, [taskId]);
+  return {
+    settles,
+    /** Save what is still being typed, then compare. */
+    async hasChanges(): Promise<boolean> {
+      await Promise.all([...settles].map((settle) => Promise.resolve(settle()).catch(() => undefined)));
+      const s = state.current;
+      return !!s?.snap && (await unsavedChanges(s.snap, s.touched));
+    },
+    async discard(): Promise<void> {
+      const s = state.current;
+      if (s?.snap) await discardChanges(s.snap, s.touched);
+    },
+  };
+}
+
+function SavePrompt({ onSave, onDiscard, onKeep }: { onSave: () => void; onDiscard: () => void; onKeep: () => void }) {
+  const save = useRef<HTMLButtonElement>(null);
+  useEffect(() => save.current?.focus(), []);
+  return (
+    <div className="save-prompt-backdrop" onClick={(e) => e.target === e.currentTarget && onKeep()}>
+      <div className="save-prompt" role="alertdialog" aria-modal="true" aria-labelledby="save-prompt-title" aria-describedby="save-prompt-text">
+        <h2 id="save-prompt-title">Save your changes?</h2>
+        <p id="save-prompt-text" className="muted">
+          You changed this task. Discard puts it back the way it was when you opened it.
+        </p>
+        <div className="save-prompt-actions">
+          <button type="button" className="btn danger-text" onClick={onDiscard}>
+            Discard
+          </button>
+          <button type="button" className="btn" onClick={onKeep}>
+            Keep editing
+          </button>
+          <button ref={save} type="button" className="btn primary" onClick={onSave}>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const when = (ms: number) =>
+  new Date(ms).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+/** Created (by whom, in a shared list), last edited (by whom), and completed. */
+function TaskFooter({ task, list }: { task: Task; list: List | undefined }) {
+  const user = useAuth().user;
+  const me = user ? { uid: user.uid, name: user.name, email: user.email } : null;
+  const shared = !!list && sharedWith(list) > 0;
+  const who = (uid: string | null | undefined) => {
+    if (!shared || !uid) return null;
+    if (uid === me?.uid) return 'you';
+    return firstName(nameOn(list, uid, me) ?? 'someone');
+  };
+  const creator = who(task.createdBy);
+  const editor = who(task.updatedBy);
+  // A minute's grace: setting things up right after creating it isn't "editing" it.
+  const edited = task.updatedAt - task.createdAt > 60_000;
+  return (
+    <div className="detail-footer muted">
+      <span>
+        Created {creator ? `by ${creator}, ` : ''}
+        {when(task.createdAt)}
+      </span>
+      {edited && (
+        <span>
+          {' '}
+          · Edited {editor ? `by ${editor}, ` : ''}
+          {when(task.updatedAt)}
+        </span>
+      )}
+      {task.completedAt && <span> · Completed {when(task.completedAt)}</span>}
+    </div>
   );
 }
 
@@ -303,10 +446,11 @@ function AssigneeField({ task, list }: { task: Task; list: List | undefined }) {
 }
 
 function TitleEditor({ task }: { task: Task }) {
-  const { value, setValue, flush, reset } = useDraft(task.title, (v) => {
+  const { value, setValue, flush, reset, settle } = useDraft(task.title, (v) => {
     const t = v.trim();
-    if (t) void updateTask(task.id, { title: t });
+    if (t) return updateTask(task.id, { title: t });
   });
+  useSettleOnLeave(settle);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -463,6 +607,17 @@ function TagEditor({ task }: { task: Task }) {
   const [draft, setDraft] = useState('');
   const pending = useRef({ draft, tags: task.tags });
   pending.current = { draft, tags: task.tags };
+  // Before "Save your changes?" looks: a half-typed tag counts.
+  useSettleOnLeave(
+    useCallback(() => {
+      const { draft: typed, tags } = pending.current;
+      const parts = typed.split(/[,\s]+/).filter(Boolean);
+      if (!parts.length) return;
+      pending.current = { draft: '', tags };
+      setDraft('');
+      return updateTask(task.id, { tags: [...tags, ...parts] });
+    }, [task.id]),
+  );
   // Keep a half-typed tag if the panel closes before Enter or blur.
   useEffect(
     () => () => {
@@ -562,10 +717,11 @@ function SubtaskEditor({ task, subtasks }: { task: Task; subtasks: Task[] }) {
 }
 
 function SubtaskTitle({ sub }: { sub: Task }) {
-  const { value, setValue, flush, reset } = useDraft(sub.title, (v) => {
+  const { value, setValue, flush, reset, settle } = useDraft(sub.title, (v) => {
     const t = v.trim();
-    if (t) void updateTask(sub.id, { title: t });
+    if (t) return updateTask(sub.id, { title: t });
   });
+  useSettleOnLeave(settle);
   return (
     <input
       type="text"

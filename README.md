@@ -125,7 +125,6 @@ never leave the phone.
 - **Sign out** removes the Cloud lists from this phone (they stay in the account
   and come back when you sign in), after sending anything still waiting.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
-  Sharing lists with other people, assigning tasks and "edited by" come next.
 
 ## Won't Do
 
@@ -143,10 +142,15 @@ thumbnails under the notes; tap one to see it full size, **Open with…** anothe
 app on the phone, **Share** it, or remove it. Rows with attachments show a
 paperclip.
 
-- Big photos are scaled down to 2560 pixels on the longest side to save space;
+- Big photos are scaled down to 2048 pixels on the longest side to save space;
   other files are kept as they are, up to 25 MB each.
-- Attachments stay **on this phone**. They are not uploaded to the cloud or seen
-  by people you share a list with (storing files in Firebase needs a paid plan).
+- On a task in a **Local** list, attachments stay on this phone.
+- On a task in a **Cloud** list, attachments up to 5 MB are saved in your account
+  and reach your other devices and everyone the list is shared with (with the
+  edit role they can add, change and remove them too). Bigger ones stay on the
+  phone they were added on. Firebase's free plan has no file storage, so they are
+  kept in Firestore documents, cut in pieces; publish the latest
+  `firestore.rules` for this (docs/FIREBASE_SETUP.md, step 7).
 - Backups include them unless you untick **Include photos and files**.
 - A repeating task's attachments move on to its next date when it is done.
 
@@ -227,13 +231,18 @@ In a shared list, open a task and pick **Assigned to**: anyone who can edit the
 list (or yourself). The row shows **@Name**, and **Assigned to me** in the side panel
 lists what others gave you.
 
-- The person gets a notification, "Jose assigned you a task", when the assignment
-  reaches their phone: while the app is open or still running in the background,
-  otherwise the next time they open it. (Instant delivery to a closed app would
-  need a server, which the free Firebase plan doesn't include.)
+- The person gets a notification, "Jose assigned you a task". With the app open it
+  comes at once; with it closed, the phone checks about every 15 minutes (Android
+  can wait longer while the phone is idle, and battery savers can stop it: allow
+  the app to run in the background in Settings → Notifications & sounds). Instant delivery to a closed
+  app would need a push server, which the free Firebase plan doesn't include.
 - **Only the assignee's phone rings** for its reminders. While nobody is assigned,
   only the phone of whoever created the task rings.
 - A repeating task keeps its assignee on its next date.
+- At the bottom of a task: who created it and who **last edited** it, and when.
+- Leaving a task you changed asks **Save your changes?**: Save keeps them, Discard
+  puts the task back as it was when you opened it (its fields, subtasks and
+  attachments), Keep editing stays.
 
 ## The web version
 
