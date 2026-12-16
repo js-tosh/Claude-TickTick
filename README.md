@@ -280,6 +280,12 @@ npm run dev        # http://localhost:5173
 `.github/workflows/deploy-pages.yml` publishes it to GitHub Pages on every push
 to `main` once Pages is switched on (Settings → Pages → Source: GitHub Actions).
 
+## Logo
+
+The source picture is `branding/logo.webp`. The phone's app icon (every density, plus
+the adaptive icon's drawing and green gradient), the launch screen and the website's
+icons are all made from it.
+
 ## Development
 
 Requirements: [Node.js](https://nodejs.org) 20+ (22 recommended). For building
