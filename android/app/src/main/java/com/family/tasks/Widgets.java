@@ -114,7 +114,32 @@ final class Widgets {
                 k.soft = Color.parseColor("#DEE6FF");
                 k.softText = Color.parseColor("#1C2B5E");
             }
+            // The other palettes (Ocean, Lilac, Spring, …): their accent, light or dark.
+            JSONObject a = data.optJSONObject("accent");
+            if (a != null && !mellow) {
+                try {
+                    k.accent = Color.parseColor(a.getString(dark ? "dark" : "light"));
+                    k.accentText = readableOn(k.accent);
+                    k.soft = Color.parseColor(a.getString(dark ? "softDark" : "soft"));
+                    k.softText = readableOn(k.soft);
+                } catch (Exception ignored) {
+                    // keep the Classic colours
+                }
+            }
             return k;
+        }
+
+        /** White or near-black, whichever reads better on `bg`. */
+        static int readableOn(int bg) {
+            double l = (0.2126 * lin(Color.red(bg)) + 0.7152 * lin(Color.green(bg)) + 0.0722 * lin(Color.blue(bg)));
+            double onWhite = 1.05 / (l + 0.05);
+            double onBlack = (l + 0.05) / 0.0574; // #14161A
+            return onWhite >= onBlack ? Color.WHITE : Color.parseColor("#14161A");
+        }
+
+        private static double lin(int v) {
+            double s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
         }
 
         /** 5 urgent, 3 high, 1 medium, 0 low (the app's stored priorities). */

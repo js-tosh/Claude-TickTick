@@ -1,4 +1,5 @@
 import type { Location } from '../db/types';
+import { decorImage, isPalette, paletteDef, paletteVars, tintBand, type Palette } from '../lib/palettes';
 import type { DeviceEvent } from '../lib/deviceCalendar';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -19,15 +20,9 @@ export type Tab = 'tasks' | 'calendar' | 'matrix' | 'focus' | 'habits';
 
 export type SortBy = 'manual' | 'dueDate' | 'priority' | 'title';
 export type Theme = 'system' | 'light' | 'dark';
-/** Colour palette: the original blue, or Mellow Green. Works with every Theme. */
-export type Palette = 'classic' | 'mellow';
-
-export const PALETTES: { id: Palette; label: string; swatch: string[] }[] = [
-  { id: 'classic', label: 'Classic', swatch: ['#4772fa', '#ffffff', '#1f2329'] },
-  { id: 'mellow', label: 'Mellow Green', swatch: ['#1b5e48', '#cdeb6b', '#f3f6f2'] },
-];
-
-const PALETTE_COLOR: Record<Palette, string> = { classic: '#4772fa', mellow: '#1b5e48' };
+/** Colour palettes (src/lib/palettes.ts). Each works with every Theme. */
+export type { Palette } from '../lib/palettes';
+export { PALETTES } from '../lib/palettes';
 
 /** The pages of Settings. */
 export type SettingsScreen = 'account' | 'appearance' | 'notifications' | 'calendars' | 'backup' | 'about';
@@ -119,7 +114,6 @@ function writeLS(key: string, value: unknown) {
 }
 
 const isTheme = (v: unknown): v is Theme => v === 'system' || v === 'light' || v === 'dark';
-const isPalette = (v: unknown): v is Palette => v === 'classic' || v === 'mellow';
 const isSort = (v: unknown): v is SortBy => v === 'manual' || v === 'dueDate' || v === 'priority' || v === 'title';
 const isView = (v: unknown): v is View =>
   !!v && typeof v === 'object' && typeof (v as View).kind === 'string' && (v as View).kind !== 'search';
@@ -130,12 +124,40 @@ export function applyTheme(theme: Theme) {
   else root.setAttribute('data-theme', theme);
 }
 
-/** Sets the palette on the page and the browser's address-bar colour to match. */
+const HAND_TUNED: Partial<Record<Palette, string>> = { classic: '#4772fa', mellow: '#1b5e48' };
+
+/**
+ * Sets the palette on the page and the browser's address-bar colour to match. Made palettes
+ * put their colours in --pl-* (light) and --pd-* (dark) variables (global.css: "Made palettes").
+ */
 export function applyPalette(palette: Palette) {
   const root = document.documentElement;
-  if (palette === 'classic') root.removeAttribute('data-palette');
-  else root.setAttribute('data-palette', palette);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PALETTE_COLOR[palette]);
+  const def = paletteDef(palette);
+  if (def.id === 'classic') root.removeAttribute('data-palette');
+  else root.setAttribute('data-palette', def.id);
+  for (const name of Array.from(root.style)) if (name.startsWith('--pl-') || name.startsWith('--pd-')) root.style.removeProperty(name);
+  const vars = paletteVars(def);
+  if (vars) {
+    for (const [k, v] of Object.entries(vars.light)) root.style.setProperty(`--pl-${k}`, v);
+    for (const [k, v] of Object.entries(vars.dark)) root.style.setProperty(`--pd-${k}`, v);
+    root.setAttribute('data-made', '');
+  } else root.removeAttribute('data-made');
+  if (def.decor && def.accent && def.accentDark) {
+    root.style.setProperty('--pl-decor', decorImage(def.decor, def.accent, 0.3));
+    root.style.setProperty('--pd-decor', decorImage(def.decor, def.accentDark, 0.22));
+    // A soft band of the season's colour across the top.
+    root.style.setProperty('--pl-band', tintBand(def.tint ?? def.accent, 0.32));
+    root.style.setProperty('--pd-band', tintBand(def.tint ?? def.accentDark, 0.1));
+    root.setAttribute('data-decor', def.decor);
+  } else root.removeAttribute('data-decor');
+  const dark = def.alwaysDark || root.getAttribute('data-theme') === 'dark' || (root.getAttribute('data-theme') !== 'light' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  const colour = vars ? (dark ? vars.dark['theme-color'] : vars.light['theme-color']) : (HAND_TUNED[def.id] ?? '#4772fa');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour);
+}
+
+/** The theme actually shown: Midnight is always dark. */
+export function effectiveTheme(theme: Theme, palette: Palette): Theme {
+  return paletteDef(palette).alwaysDark ? 'dark' : theme;
 }
 
 export function UIProvider({ children }: { children: ReactNode }) {
@@ -174,8 +196,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  useEffect(() => applyTheme(theme), [theme]);
-  useEffect(() => applyPalette(palette), [palette]);
+  useEffect(() => applyTheme(effectiveTheme(theme, palette)), [theme, palette]);
+  useEffect(() => applyPalette(palette), [palette, theme]);
 
   const setView = useCallback((v: View) => {
     setViewState(v);

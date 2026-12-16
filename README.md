@@ -253,9 +253,12 @@ lists what others gave you.
 
 Open **Tasks tab → ☰ → Settings**. It is a short list of topics: **Account**,
 **Appearance**, **Notifications & sounds**, **Backup & data** and **About & tips**.
-Under **Appearance**, besides System / Light / Dark, you can pick the colours:
-**Classic** or **Mellow Green** (a soft green-tinted light theme with a lime +
-button; it has a dark version too). The rest of this section is **Backup & data**.
+Under **Appearance**, besides System / Light / Dark, you can pick the colours.
+**Colours:** Classic, Mellow Green, Ocean, Mint, Matcha, Sunshine, Peach, Lilac,
+Pearl, Pebble and Midnight (always dark, on black). **Themed:** Spring, Summer,
+Autumn, Winter and Aurora add a band of colour and a small drawing at the top of
+the list. Each works in light and dark, and the home-screen widgets take its
+accent. The rest of this section is **Backup & data**.
 
 - **Save or share backup** writes a JSON file of everything (tasks, habits,
   check-ins, focus sessions, and photos and files unless you untick them) and

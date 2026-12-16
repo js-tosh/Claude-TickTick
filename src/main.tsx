@@ -1,17 +1,21 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { UIProvider, applyTheme } from './state/ui';
+import { UIProvider, applyPalette, applyTheme, effectiveTheme } from './state/ui';
+import { isPalette } from './lib/palettes';
 import { isNative, requestPersistentStorage } from './lib/platform';
 import { bootCloud } from './cloud';
 import { bootCalendars } from './state/calendarEvents';
 import { pruneAttachments } from './db/attachments';
 import './styles/global.css';
 
-// Apply the saved theme before first paint to avoid a flash.
+// Apply the saved theme and colours before first paint to avoid a flash.
 try {
+  const savedPalette = JSON.parse(localStorage.getItem('tt.palette') ?? 'null') as unknown;
+  const palette = isPalette(savedPalette) ? savedPalette : 'classic';
   const saved = localStorage.getItem('tt.theme');
-  if (saved) applyTheme(JSON.parse(saved));
+  applyTheme(effectiveTheme(saved ? JSON.parse(saved) : 'system', palette));
+  applyPalette(palette);
 } catch {
   /* ignore */
 }

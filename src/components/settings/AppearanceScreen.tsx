@@ -1,11 +1,12 @@
 import { PALETTES, useUI, type Theme } from '../../state/ui';
+import { decorImage, paletteDef, type PaletteDef } from '../../lib/palettes';
 import { updateSettings, useSettings, WIDGET_THEMES } from '../../state/settings';
 import { isNative } from '../../lib/platform';
 import { MoonIcon, SunIcon } from '../Icons';
 
 /** Light or dark, the colours, and (in the Android app) how the home-screen widgets look. */
 export function AppearanceScreen() {
-  const { theme, setTheme, palette, setPalette } = useUI();
+  const { theme, setTheme, palette } = useUI();
   return (
     <>
       <div className="settings-group">
@@ -20,30 +21,37 @@ export function AppearanceScreen() {
           ))}
         </div>
       </div>
-      <div className="settings-group">
-        <h3>Colours</h3>
-        <div className="palette-row" role="radiogroup" aria-label="Colors">
-          {PALETTES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="radio"
-              aria-checked={palette === p.id}
-              className={`palette-option${palette === p.id ? ' on' : ''}`}
-              onClick={() => setPalette(p.id)}
-            >
-              <span className="palette-swatch" aria-hidden="true">
-                {p.swatch.map((c) => (
-                  <span key={c} style={{ background: c }} />
-                ))}
-              </span>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      {paletteDef(palette).alwaysDark && theme !== 'dark' && <p className="muted small">Midnight is always dark, whatever the Theme above.</p>}
+      <PaletteGroup title="Colours" items={PALETTES.filter((p) => p.group === 'colours')} />
+      <PaletteGroup title="Themed" items={PALETTES.filter((p) => p.group === 'themed')} />
       {isNative && <WidgetLook />}
     </>
+  );
+}
+
+/** A grid of colour tiles to pick from; the one in use has a ring and a tick. */
+function PaletteGroup({ title, items }: { title: string; items: PaletteDef[] }) {
+  const { palette, setPalette } = useUI();
+  return (
+    <div className="settings-group">
+      <h3>{title}</h3>
+      <div className="palette-grid" role="radiogroup" aria-label={title}>
+        {items.map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={palette === p.id} className={`palette-tile${palette === p.id ? ' on' : ''}`} onClick={() => setPalette(p.id)}>
+            <span
+              className="palette-tile-colour"
+              aria-hidden="true"
+              style={{
+                background: p.decor && p.accent ? `${decorImage(p.decor, '#ffffff', 0.75)} right -30px top -8px / 150% no-repeat, ${p.tile}` : p.tile,
+              }}
+            >
+              {palette === p.id && <span className="palette-tick">✓</span>}
+            </span>
+            <span className="palette-tile-label">{p.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

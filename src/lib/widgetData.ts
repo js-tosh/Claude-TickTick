@@ -5,6 +5,7 @@
  * Plain data in, plain data out, so it is easy to test.
  */
 import { format } from 'date-fns';
+import { paletteDef, widgetAccent } from './palettes';
 import type { FocusSession, Folder, Habit, HabitLog, List, Task } from '../db/types';
 import { locationOf } from '../db/types';
 import { sortTasks } from '../hooks/useData';
@@ -72,6 +73,8 @@ export interface WidgetData {
   v: 1;
   palette: Palette;
   theme: Theme;
+  /** A made palette's colours (src/lib/palettes.ts), for the widgets' accent; absent for Classic and Mellow Green. */
+  accent?: { light: string; dark: string; soft: string; softDark: string };
   /** Widgets' own light / dark choice ('app' = like the app). */
   wtheme: 'app' | 'light' | 'dark';
   /** Widget background opacity, 0 (see-through) to 100 (solid). */
@@ -244,7 +247,9 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
   return {
     v: 1,
     palette: input.palette,
-    theme: input.theme,
+    // Midnight is always dark.
+    theme: paletteDef(input.palette).alwaysDark ? 'dark' : input.theme,
+    ...accentOf(input.palette),
     wtheme: input.widgetTheme ?? 'app',
     opacity: input.widgetOpacity ?? 100,
     inkLang: input.inkLang ?? 'en-US',
@@ -259,4 +264,9 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     focusMin: input.focusMin,
     lastActivity: input.lastActivity,
   };
+}
+
+function accentOf(palette: Palette): { accent?: WidgetData['accent'] } {
+  const a = widgetAccent(palette);
+  return a ? { accent: { light: a.accent, dark: a.accentDark, soft: a.soft, softDark: a.softDark } } : {};
 }

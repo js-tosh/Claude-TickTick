@@ -240,6 +240,94 @@
 }
 
 /* ---------------------------------------------------------------------------
+   Made palettes (Ocean, Mint, … Spring, Winter, Aurora): their colours are worked
+   out in src/lib/palettes.ts and set on the page as --pl-* (light) and --pd-* (dark).
+--------------------------------------------------------------------------- */
+:root[data-made] {
+  --accent: var(--pl-accent);
+  --accent-soft: var(--pl-accent-soft);
+  --accent-text: var(--pl-accent-text);
+  --bg: var(--pl-bg);
+  --bg-sidebar: var(--pl-bg-sidebar);
+  --bg-elev: var(--pl-bg-elev);
+  --bg-hover: var(--pl-bg-hover);
+  --bg-active: var(--pl-bg-active);
+  --bg-input: var(--pl-bg-input);
+  --bg-card: var(--pl-bg-card);
+  --border: var(--pl-border);
+  --border-strong: var(--pl-border-strong);
+  --fab-bg: var(--pl-fab-bg);
+  --fab-fg: var(--pl-fab-fg);
+  --fab-shadow: var(--pl-fab-shadow);
+  --ring-empty: var(--pl-ring-empty);
+  --ring-empty-fill: var(--pl-ring-empty-fill);
+  --decor: var(--pl-decor, none);
+  --band: var(--pl-band, none);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-made]:not([data-theme='light']) {
+    --accent: var(--pd-accent);
+    --accent-soft: var(--pd-accent-soft);
+    --accent-text: var(--pd-accent-text);
+    --bg: var(--pd-bg);
+    --bg-sidebar: var(--pd-bg-sidebar);
+    --bg-elev: var(--pd-bg-elev);
+    --bg-hover: var(--pd-bg-hover);
+    --bg-active: var(--pd-bg-active);
+    --bg-input: var(--pd-bg-input);
+    --bg-card: var(--pd-bg-card);
+    --border: var(--pd-border);
+    --border-strong: var(--pd-border-strong);
+    --fab-bg: var(--pd-fab-bg);
+    --fab-fg: var(--pd-fab-fg);
+    --fab-shadow: var(--pd-fab-shadow);
+    --ring-empty: var(--pd-ring-empty);
+    --ring-empty-fill: var(--pd-ring-empty-fill);
+    --decor: var(--pd-decor, none);
+    --band: var(--pd-band, none);
+  }
+}
+:root[data-made][data-theme='dark'] {
+  --accent: var(--pd-accent);
+  --accent-soft: var(--pd-accent-soft);
+  --accent-text: var(--pd-accent-text);
+  --bg: var(--pd-bg);
+  --bg-sidebar: var(--pd-bg-sidebar);
+  --bg-elev: var(--pd-bg-elev);
+  --bg-hover: var(--pd-bg-hover);
+  --bg-active: var(--pd-bg-active);
+  --bg-input: var(--pd-bg-input);
+  --bg-card: var(--pd-bg-card);
+  --border: var(--pd-border);
+  --border-strong: var(--pd-border-strong);
+  --fab-bg: var(--pd-fab-bg);
+  --fab-fg: var(--pd-fab-fg);
+  --fab-shadow: var(--pd-fab-shadow);
+  --ring-empty: var(--pd-ring-empty);
+  --ring-empty-fill: var(--pd-ring-empty-fill);
+  --decor: var(--pd-decor, none);
+  --band: var(--pd-band, none);
+}
+/* Themed palettes: a small drawing in the top-right corner of the list. */
+:root[data-decor] .main {
+  background-image: var(--decor), var(--band);
+  background-repeat: no-repeat, no-repeat;
+  background-position:
+    right 44px top calc(var(--sat) + 4px),
+    top left;
+  background-size:
+    240px auto,
+    100% 260px;
+}
+@media (max-width: 760px) {
+  :root[data-decor] .main {
+    background-size:
+      200px auto,
+      100% 240px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Base
 --------------------------------------------------------------------------- */
 *,
@@ -3360,36 +3448,53 @@ button.session-main:hover {
 }
 
 /* Colour palette picker (Settings → Appearance) */
-.palette-row {
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 14px 12px;
+  margin-top: 6px;
+}
+.palette-tile {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-.palette-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  color: var(--text);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 13px;
   font-weight: 500;
+  text-align: center;
 }
-.palette-option.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent);
+.palette-tile-colour {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-sm);
 }
-.palette-swatch {
-  display: inline-flex;
-  border-radius: 999px;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
+.palette-tile.on .palette-tile-colour {
+  box-shadow: 0 0 0 2px var(--bg-elev), 0 0 0 4px var(--accent);
 }
-.palette-swatch span {
-  width: 14px;
-  height: 20px;
+.palette-tile.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.palette-tick {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .switch-row {
