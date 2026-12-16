@@ -992,6 +992,7 @@ select {
 .detail-actions {
   display: flex;
   gap: 2px;
+  align-items: center;
 }
 .detail-scroll {
   flex: 1;
@@ -1180,6 +1181,47 @@ input.subtask-title:focus {
 .detail-footer {
   font-size: 12px;
   margin-top: 16px;
+}
+
+/* "Synced · 1 min ago" at the top right of Cloud items */
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding: 2px 4px;
+}
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex: none;
+}
+.sync-badge.ok .sync-dot {
+  background: var(--success);
+}
+.sync-badge.busy .sync-dot {
+  background: var(--p-high);
+  animation: sync-pulse 1.2s ease-in-out infinite;
+}
+.sync-badge.bad {
+  color: var(--danger);
+}
+.sync-badge.bad .sync-dot {
+  background: var(--danger);
+}
+@keyframes sync-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-badge.busy .sync-dot {
+    animation: none;
+  }
 }
 
 /* "Save your changes?" when leaving the task editor */

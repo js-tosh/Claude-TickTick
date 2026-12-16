@@ -13,6 +13,7 @@ import { useUI } from '../state/ui';
 import { BackgroundNotice } from './BackgroundNotice';
 import { PlacePicker } from './PlacePicker';
 import { AttachmentsField } from './Attachments';
+import { SyncBadge } from './SyncBadge';
 import { NotesEditor } from './NotesEditor';
 import { NewTaskForm } from './NewTaskForm';
 import { useAuth } from '../cloud';
@@ -102,6 +103,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           <span className="crumb-static">{lists.find((l) => l.id === task.listId)?.name ?? ''}</span>
         )}
         <div className="detail-actions">
+          <SyncBadge list={list} taskId={task.id} />
           {!readOnly && !note && (
             <button
               type="button"

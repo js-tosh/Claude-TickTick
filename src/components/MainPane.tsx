@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SyncBadge } from './SyncBadge';
 import { canEditList, locationOf, type Folder, type List, type Task } from '../db/types';
 import { useViewData } from '../hooks/useData';
 import { deleteCompletedInList } from '../db/repo';
@@ -148,6 +149,7 @@ export function MainPane({ tasks, lists, folders, inbox }: Props) {
             {data && data.total > 0 && <span className="title-count">{data.total}</span>}
           </h1>
         </div>
+        <SyncBadge list={currentList} />
         <Menu label="View options" trigger={<MoreIcon />} items={menuItems} />
       </header>
 

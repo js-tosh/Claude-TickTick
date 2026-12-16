@@ -30,9 +30,11 @@ export interface SyncStatus {
   lastSyncAt: number | null;
   /** Changes sent but not yet confirmed. */
   pending: number;
+  /** When the cloud last answered (sent news, or confirmed a change): "Synced 1 min ago". */
+  lastHeardAt: number | null;
 }
 
-const OFF: SyncStatus = { phase: 'off', error: null, lastSyncAt: null, pending: 0 };
+const OFF: SyncStatus = { phase: 'off', error: null, lastSyncAt: null, pending: 0, lastHeardAt: null };
 export const syncStatus = createStore<SyncStatus>(OFF);
 
 export function useSyncStatus(): SyncStatus {
@@ -119,6 +121,7 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
   let blockedUntil = 0;
   let lastError: string | null = null;
   let lastSyncAt: number | null = null;
+  let lastHeardAt: number | null = null;
   let unlisten: (() => void) | undefined;
 
   const sourcesOf = (kind: Kind): Source[] => (kind === 'tasks' ? ['own', ...sharedLists.map((id) => `list:${id}` as Source)] : ['own', 'member']);
@@ -142,7 +145,7 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
     else if (!online) phase = 'offline';
     else if (inFlight.size > 0) phase = 'syncing';
     else phase = 'synced';
-    syncStatus.set({ phase, error: lastError, lastSyncAt, pending: inFlight.size });
+    syncStatus.set({ phase, error: lastError, lastSyncAt, pending: inFlight.size, lastHeardAt });
   };
 
   const schedule = (delay = 400) => {
@@ -322,6 +325,7 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
               done();
               lastError = null;
               lastSyncAt = Date.now();
+              lastHeardAt = lastSyncAt;
               publish();
             },
             (e) => {
@@ -388,6 +392,7 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
         if (stopped) return;
         answers[kind].set(source, byId(docs));
         if (isTrusted) {
+          lastHeardAt = Date.now();
           trustedSources[kind].add(source);
           if (lastError?.startsWith('Cannot reach')) lastError = null;
         }
