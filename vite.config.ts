@@ -31,7 +31,8 @@ export default defineConfig({
       // PWA_DISABLE=1 builds without a service worker (for hosts that don't allow one).
       disable: process.env.PWA_DISABLE === '1',
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
+      // The logo (branding/logo.webp). New file names, so browsers and installed copies fetch the new picture.
+      includeAssets: ['icons/logo-32.png', 'icons/logo-180.png'],
       manifest: {
         name: 'Just Task-it',
         short_name: 'Just Task-it',
@@ -42,9 +43,9 @@ export default defineConfig({
         start_url: base,
         scope: base,
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/logo-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/logo-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/logo-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
