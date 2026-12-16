@@ -366,3 +366,31 @@ describe("won't do", () => {
     expect((await db.tasks.get(t.id))?.status).toBe('wontdo');
   });
 });
+
+describe('reordering lists and folders (side panel drag)', () => {
+  it('places an item before or after another, or at the end', async () => {
+    const { placeAmong } = await import('./repo');
+    expect(placeAmong(['a', 'b', 'c'], 'c', 'a', false)).toEqual(['c', 'a', 'b']);
+    expect(placeAmong(['a', 'b', 'c'], 'a', 'c', true)).toEqual(['b', 'c', 'a']);
+    expect(placeAmong(['a', 'b'], 'x', null, true)).toEqual(['a', 'b', 'x']);
+  });
+
+  it('numbers lists in the new order; someone else’s list changes only here (not sent)', async () => {
+    const { createList, reorderLists, reorderFolders, createFolder } = await import('./repo');
+    const { db } = await import('./db');
+    const a = await createList('A');
+    const b = await createList('B');
+    const theirs = await createList('Theirs');
+    await db.lists.update(theirs.id, { access: 'edit', updatedAt: 5 });
+    await reorderLists([theirs.id, b.id, a.id]);
+    const rows = await db.lists.bulkGet([theirs.id, b.id, a.id]);
+    expect(rows.map((l) => l!.sortOrder)).toEqual([0, 1, 2]);
+    expect(rows[0]!.updatedAt).toBe(5);
+    expect(rows[2]!.updatedAt).toBeGreaterThan(a.updatedAt - 1);
+    const f1 = await createFolder('One');
+    const f2 = await createFolder('Two');
+    await reorderFolders([f2.id, f1.id]);
+    expect((await db.folders.get(f2.id))!.sortOrder).toBe(0);
+    expect((await db.folders.get(f1.id))!.sortOrder).toBe(1);
+  });
+});

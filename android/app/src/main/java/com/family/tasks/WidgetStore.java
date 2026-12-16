@@ -150,12 +150,29 @@ final class WidgetStore {
             keys.add("all");
             keys.add("list:" + listId);
             JSONArray lists = d.optJSONArray("lists");
+            String listName = "";
             for (int i = 0; lists != null && i < lists.length(); i++) {
                 JSONObject l = lists.getJSONObject(i);
                 if (!listId.equals(l.optString("id"))) continue;
+                listName = l.optString("name");
                 if (l.optBoolean("isInbox")) keys.add("inbox");
                 String folder = str(l, "folderId");
                 if (!folder.isEmpty() && !"null".equals(folder)) keys.add("folder:" + folder);
+            }
+            // "Tasks by list": first in its list (where the app puts new tasks), under that list's heading.
+            for (String key : keys) {
+                JSONArray tree = views.optJSONArray("tree:" + key);
+                if (tree == null) continue;
+                boolean plain = key.startsWith("list:") || "inbox".equals(key);
+                views.put("tree:" + key, insertUnderList(tree, row, listId, listName, plain));
+            }
+            if (!due.isEmpty() && due.compareTo(today) <= 0) {
+                JSONArray tree = views.optJSONArray("tree:today");
+                if (tree != null) views.put("tree:today", insertUnderList(tree, row, listId, listName, false));
+            }
+            if (!due.isEmpty() && due.compareTo(TaskDates.addDays(today, 6)) <= 0) {
+                JSONArray tree = views.optJSONArray("tree:week");
+                if (tree != null) views.put("tree:week", insertUnderList(tree, row, listId, listName, false));
             }
             if (!due.isEmpty() && due.compareTo(today) <= 0) keys.add("today");
             if (!due.isEmpty() && due.compareTo(TaskDates.addDays(today, 6)) <= 0) keys.add("week");
@@ -178,6 +195,33 @@ final class WidgetStore {
             }
             save(c, d.toString());
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Put `row` first under its list's heading in a "Tasks by list" view (adding the heading at
+     * the end if the list had no open tasks); `plain` views (one list) have no headings.
+     */
+    private static JSONArray insertUnderList(JSONArray rows, JSONObject row, String listId, String listName, boolean plain) throws Exception {
+        JSONArray out = new JSONArray();
+        if (plain) {
+            out.put(row);
+            for (int i = 0; i < rows.length(); i++) out.put(rows.get(i));
+            return out;
+        }
+        boolean placed = false;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject r = rows.getJSONObject(i);
+            out.put(r);
+            if (!placed && r.has("h") && ("list:" + listId).equals(r.optString("k"))) {
+                out.put(row);
+                placed = true;
+            }
+        }
+        if (!placed) {
+            out.put(new JSONObject().put("h", listName.isEmpty() ? "New" : listName).put("k", "list:" + listId));
+            out.put(row);
+        }
+        return out;
     }
 
     /** A heading's day key: 'overdue', 'none' or 'YYYY-MM-DD'; falls back to its text for snapshots from before headings had one. */

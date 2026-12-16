@@ -221,6 +221,42 @@ export async function moveLists(ids: string[], folderId: string | null): Promise
   });
 }
 
+/**
+ * Put lists (or folders) in this order, as dragged in the side panel: they are numbered in turn.
+ * Someone else's list or folder only changes here (where it sits is each person's own choice),
+ * so it is not sent; mine is, so my other devices show the same order.
+ */
+export async function reorderLists(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.lists, async () => {
+    const rows = await db.lists.bulkGet(ids);
+    for (let i = 0; i < ids.length; i++) {
+      const l = rows[i];
+      if (!l || l.sortOrder === i) continue;
+      await db.lists.update(l.id, l.access ? { sortOrder: i } : { sortOrder: i, updatedAt: now() });
+    }
+  });
+}
+
+export async function reorderFolders(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.folders, async () => {
+    const rows = await db.folders.bulkGet(ids);
+    for (let i = 0; i < ids.length; i++) {
+      const f = rows[i];
+      if (!f || f.sortOrder === i) continue;
+      await db.folders.update(f.id, f.access ? { sortOrder: i } : { sortOrder: i, updatedAt: now() });
+    }
+  });
+}
+
+/** Where a dragged item lands among its siblings: `ids` without it, placed before or after `targetId` (or at the end). */
+export function placeAmong(ids: string[], moving: string, targetId: string | null, after: boolean): string[] {
+  const rest = ids.filter((id) => id !== moving);
+  const at = targetId ? rest.indexOf(targetId) : -1;
+  if (at < 0) return [...rest, moving];
+  rest.splice(after ? at + 1 : at, 0, moving);
+  return rest;
+}
+
 /** Delete several lists and their tasks. The Inbox is skipped. */
 export async function deleteLists(ids: string[]): Promise<void> {
   await db.transaction('rw', db.lists, db.tasks, async () => {

@@ -62,8 +62,9 @@ public class TasksWidgetConfigActivity extends Activity {
         card.setBackground(bg);
         card.setPadding(dp(22), dp(20), dp(22), dp(12));
         card.setClickable(true);
-        int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.82f);
-        root.addView(card, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height, Gravity.BOTTOM));
+        // As tall as its contents, up to a little over half the screen (it scrolls beyond that).
+        root.addView(card, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        final int maxList = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
 
         TextView title = new TextView(this);
         title.setText("Choose List");
@@ -73,11 +74,16 @@ public class TasksWidgetConfigActivity extends Activity {
         title.setPadding(0, 0, 0, dp(10));
         card.addView(title);
 
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(maxList, MeasureSpec.AT_MOST));
+            }
+        };
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(column);
-        card.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        card.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView cancel = new TextView(this);
         cancel.setText("Cancel");
@@ -187,7 +193,7 @@ public class TasksWidgetConfigActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));
+        row.setMinimumHeight(dp(46));
         row.setPadding(dp(indent * 22), 0, 0, 0);
 
         TextView ic = new TextView(this);
@@ -199,7 +205,7 @@ public class TasksWidgetConfigActivity extends Activity {
 
         TextView name = new TextView(this);
         name.setText(label);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         name.setTextColor(colors.text);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -234,7 +240,7 @@ public class TasksWidgetConfigActivity extends Activity {
                     arrow.setText(open ? "▾" : "▴");
                 }
             });
-            row.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(52)));
+            row.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(46)));
         }
         return row;
     }
@@ -252,7 +258,7 @@ public class TasksWidgetConfigActivity extends Activity {
                 break;
         }
         WidgetStore.saveConfig(this, widgetId, key, shown);
-        Widgets.update(this, AppWidgetManager.getInstance(this), widgetId, Widgets.TYPE_TASKS);
+        Widgets.update(this, AppWidgetManager.getInstance(this), widgetId, Widgets.typeOf(this, widgetId));
         setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
         finish();
     }

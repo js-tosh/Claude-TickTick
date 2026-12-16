@@ -1334,6 +1334,27 @@ input.subtask-title:focus {
   }
 }
 
+/* Side panel: hold and drag a list or folder to move it */
+.nav-row.dragging {
+  opacity: 0.4;
+}
+.nav-row[data-drop='before'] {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.nav-row[data-drop='after'] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.nav-row[data-drop='into'] > .nav-item {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+body.reordering,
+body.reordering * {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
 /* "More options" in the task editor: the less used fields, folded away */
 .more-options {
   margin-top: 14px;

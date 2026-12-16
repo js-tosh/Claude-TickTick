@@ -5,15 +5,17 @@ import { deleteTask, updateTask } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import { useAttachments } from '../hooks/useAttachments';
+import { useSubtasks } from '../hooks/useData';
 import { addDaysKey, formatDueLabel, todayKey } from '../lib/dates';
 import { duePatch, reminderSummary } from '../lib/dueReminder';
 import { notificationPermission } from '../lib/notifications';
 import { isNative } from '../lib/platform';
 import { useUI } from '../state/ui';
-import { AttachmentGrid, useAttachPicker } from './Attachments';
+import { AttachmentsField } from './Attachments';
+import { ExtraFields, MoreOptions, SubtaskEditor } from './TaskDetail';
 import { NotesEditor } from './NotesEditor';
 import { PlacePicker } from './PlacePicker';
-import { ArrowLeftIcon, BellIcon, CalendarIcon, CameraIcon, FileIcon, HandwritingIcon, ImageIcon, PaperclipIcon, SlidersIcon, TrashIcon } from './Icons';
+import { ArrowLeftIcon, BellIcon, CalendarIcon, TrashIcon } from './Icons';
 
 const PLACEHOLDER_TITLES = [NEW_TASK_TITLE, NEW_NOTE_TITLE];
 
@@ -24,18 +26,18 @@ interface Props {
 }
 
 /**
- * The short form a new task opens in: where it goes (top), title and notes,
- * its attachments, and at the bottom the due date (which also sets the
- * reminder) and "More settings" for everything else.
+ * The form a new task opens in, in the same order as the task editor: where it goes (top),
+ * the title, the due date (which also sets the reminder), notes, subtasks, attachments,
+ * and "More options" for the rest.
  */
 export function NewTaskForm({ task, lists, folders }: Props) {
-  const { selectTask, showFullEditor, openDialog } = useUI();
+  const { selectTask, openDialog } = useUI();
   const attachments = useAttachments(task.id) ?? [];
+  const subtasks = useSubtasks(task.id);
   const formRef = useRef<HTMLElement>(null);
   const [dueOpen, setDueOpen] = useState(false);
-  const [attachOpen, setAttachOpen] = useState(false);
-  const picker = useAttachPicker(task.id);
   const note = isNote(task);
+  const list = lists.find((l) => l.id === task.listId);
 
   // What is typed but maybe not saved yet (drafts save a moment after typing stops).
   const typed = () => {
@@ -44,40 +46,18 @@ export function NewTaskForm({ task, lists, folders }: Props) {
     const notes = el?.querySelector<HTMLTextAreaElement>('textarea.notes')?.value.trim() ?? '';
     return { title, notes };
   };
-  /**
-   * "More settings": save what is typed first, then switch once the task shows it.
-   * The full editor reads the title and notes when it opens, so switching
-   * earlier would show "New task" (and an edit there would undo the typing).
-   */
-  const [switching, setSwitching] = useState<{ title: string; notes: string } | null>(null);
-  const more = async () => {
-    const el = formRef.current;
-    const title = el?.querySelector<HTMLTextAreaElement>('.new-task-title')?.value.trim() ?? '';
-    const notes = el?.querySelector<HTMLTextAreaElement>('textarea.notes')?.value ?? task.notes;
-    const patch: { title?: string; notes?: string } = {};
-    if (title && title !== task.title) patch.title = title;
-    if (notes !== task.notes) patch.notes = notes;
-    if (!Object.keys(patch).length) {
-      showFullEditor();
-      return;
-    }
-    setSwitching({ title: patch.title ?? task.title, notes });
-    await updateTask(task.id, patch).catch(() => undefined);
-  };
-  useEffect(() => {
-    if (!switching) return;
-    if (task.title === switching.title && task.notes === switching.notes) {
-      showFullEditor();
-      return;
-    }
-    // Something else changed it meanwhile (e.g. a sync): don't wait forever.
-    const t = setTimeout(showFullEditor, 1500);
-    return () => clearTimeout(t);
-  }, [switching, task.title, task.notes, showFullEditor]);
 
   const isEmpty = () => {
     const { title, notes } = typed();
-    return !title && !notes && PLACEHOLDER_TITLES.includes(task.title) && !task.notes.trim() && !task.dueDate && attachments.length === 0;
+    return (
+      !title &&
+      !notes &&
+      PLACEHOLDER_TITLES.includes(task.title) &&
+      !task.notes.trim() &&
+      !task.dueDate &&
+      attachments.length === 0 &&
+      subtasks.length === 0
+    );
   };
 
   /** Close; a new task left completely empty is dropped instead of kept as "New task". */
@@ -85,7 +65,7 @@ export function NewTaskForm({ task, lists, folders }: Props) {
     if (isEmpty()) void deleteTask(task.id).catch(() => undefined);
     selectTask(null);
   };
-  useBackHandler(!dueOpen && !attachOpen, close);
+  useBackHandler(!dueOpen, close);
 
   const discard = () => {
     const go = async () => {
@@ -125,50 +105,43 @@ export function NewTaskForm({ task, lists, folders }: Props) {
 
       <div className="detail-scroll new-task-body">
         <TitleField task={task} onEnter={() => formRef.current?.querySelector<HTMLTextAreaElement>('textarea.notes')?.focus()} />
-        <NotesEditor key={task.id} task={task} placeholder={note ? 'Write anything…' : 'Notes'} minHeight={note ? 260 : 140} />
-        <AttachmentGrid attachments={attachments} />
-        {picker.busy && <p className="muted small">Adding…</p>}
-        <div className="attach-buttons">
-          <button type="button" className="chip" onClick={() => openDialog({ kind: 'ink', taskId: task.id })}>
-            <HandwritingIcon size={15} /> Write by hand
-          </button>
-        </div>
-      </div>
 
-      <footer className="new-task-footer">
-        {picker.inputs}
-        <button type="button" className={`new-task-due${task.dueDate ? ' set' : ''}`} onClick={() => setDueOpen(true)}>
-          <CalendarIcon size={18} />
-          <span>{task.dueDate ? formatDueLabel(task.dueDate, task.dueTime) : 'Due date'}</span>
-          {task.dueDate && task.reminderMinutes != null && <BellIcon size={14} />}
-        </button>
-        <div className="new-task-attach">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setAttachOpen((o) => !o)}
-            aria-label="Attach a photo or file"
-            aria-expanded={attachOpen}
-            disabled={picker.busy}
-          >
-            <PaperclipIcon size={20} />
-          </button>
-          {attachOpen && (
-            <AttachPopover
-              onClose={() => setAttachOpen(false)}
-              onPick={(what) => {
-                setAttachOpen(false);
-                if (what === 'photo') picker.pickPhotos();
-                else if (what === 'camera') picker.takePhoto();
-                else picker.pickFiles();
-              }}
-            />
-          )}
+        {!note && (
+          <div className="field">
+            <span className="field-label">
+              <CalendarIcon size={16} /> Due
+            </span>
+            <button type="button" className={`new-task-due${task.dueDate ? ' set' : ''}`} onClick={() => setDueOpen(true)}>
+              <CalendarIcon size={18} />
+              <span>{task.dueDate ? formatDueLabel(task.dueDate, task.dueTime) : 'Pick a due date'}</span>
+              {task.dueDate && task.reminderMinutes != null && <BellIcon size={14} />}
+            </button>
+            {task.dueDate && (
+              <span className="muted small">
+                <BellIcon size={12} /> {reminderSummary(task)}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="field">
+          {!note && <span className="field-label">Notes</span>}
+          <NotesEditor key={task.id} task={task} placeholder={note ? 'Write anything…' : 'Add notes…'} minHeight={note ? 220 : 96} />
         </div>
-        <button type="button" className="new-task-more" onClick={() => void more()} disabled={!!switching}>
-          <SlidersIcon size={16} /> More settings
-        </button>
-      </footer>
+
+        {!note && task.parentId === null && (
+          <div className="field">
+            <span className="field-label">Subtasks</span>
+            <SubtaskEditor task={task} subtasks={subtasks} />
+          </div>
+        )}
+
+        <AttachmentsField taskId={task.id} list={list} readOnly={false} />
+
+        <MoreOptions task={task} list={list}>
+          <ExtraFields task={task} list={list} lists={lists} folders={folders} showPlace={false} />
+        </MoreOptions>
+      </div>
 
       {dueOpen && <DueSheet task={task} onClose={() => setDueOpen(false)} />}
     </aside>
@@ -209,38 +182,6 @@ function TitleField({ task, onEnter }: { task: Task; onEnter: () => void }) {
       aria-label="Title"
       enterKeyHint="next"
     />
-  );
-}
-
-function AttachPopover({ onPick, onClose }: { onPick: (what: 'photo' | 'camera' | 'file') => void; onClose: () => void }) {
-  useBackHandler(true, onClose);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDoc = (e: MouseEvent | TouchEvent) => {
-      const root = ref.current?.parentElement;
-      if (root && !root.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('touchstart', onDoc);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('touchstart', onDoc);
-    };
-  }, [onClose]);
-  return (
-    <div className="attach-popover" role="menu" ref={ref}>
-      <button type="button" role="menuitem" onClick={() => onPick('photo')}>
-        <ImageIcon size={18} /> Photo
-      </button>
-      {isNative && (
-        <button type="button" role="menuitem" onClick={() => onPick('camera')}>
-          <CameraIcon size={18} /> Take a photo
-        </button>
-      )}
-      <button type="button" role="menuitem" onClick={() => onPick('file')}>
-        <FileIcon size={18} /> File
-      </button>
-    </div>
   );
 }
 

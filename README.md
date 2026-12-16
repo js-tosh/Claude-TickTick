@@ -126,6 +126,14 @@ never leave the phone.
   and come back when you sign in), after sending anything still waiting.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
 
+## Arranging lists and folders
+
+In the side panel, press and hold a list or folder, then drag it without lifting
+your finger. A line shows where it will go; drop a list on a folder to put it in
+that folder. Holding without moving still selects the list (to move or delete
+several). Lists and folders move within Local or Cloud; to move between them,
+use Edit → Location.
+
 ## Won't Do
 
 For a task you decide not to do. Open it and tap the crossed box (or long-press

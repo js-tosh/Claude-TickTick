@@ -151,3 +151,36 @@ describe('buildWidgetData: palette colours for the widgets', () => {
     expect(buildWidgetData({ ...base, palette: 'midnight', theme: 'light', tasks: [], lists, folders: [] }).theme).toBe('dark');
   });
 });
+
+describe('buildWidgetData: the Lists widget (grouped by folder and list)', () => {
+  const lists = [
+    list({ id: 'inbox', name: 'Inbox', isInbox: true, sortOrder: 0 }),
+    list({ id: 'org', name: 'Org', folderId: 'work', sortOrder: 2 }),
+    list({ id: 'big', name: 'Big', folderId: 'work', sortOrder: 1 }),
+    list({ id: 'home', name: 'Home', sortOrder: 3 }),
+    list({ id: 'empty', name: 'Empty', sortOrder: 4 }),
+  ];
+  const folders = [folder({ id: 'work', name: 'Work' })];
+  const tasks = [
+    task({ id: 'i1', title: 'Inbox thing', listId: 'inbox', sortOrder: 1 }),
+    task({ id: 'o2', title: 'Second', listId: 'org', sortOrder: 2, dueDate: '2026-12-01' }),
+    task({ id: 'o1', title: 'First', listId: 'org', sortOrder: 1 }),
+    task({ id: 'b1', title: 'Big one', listId: 'big', sortOrder: 1, dueDate: TODAY }),
+    task({ id: 'h1', title: 'Home one', listId: 'home', sortOrder: 1 }),
+    task({ id: 'hd', title: 'Done', listId: 'home', status: 'done' }),
+  ];
+  const data = buildWidgetData({ ...base, tasks, lists, folders });
+  const shape = (k: string) => data.views[k].map((r) => ('h' in r ? `# ${r.h}` : r.id));
+
+  it('puts tasks under Folder › List headings, in the side panel’s order, each list in its own order', () => {
+    expect(shape('tree:all')).toEqual(['# Inbox', 'i1', '# Work › Big', 'b1', '# Work › Org', 'o1', 'o2', '# Home', 'h1']);
+  });
+  it('a folder shows its lists by name; a list or the Inbox shows its tasks in order without headings', () => {
+    expect(shape('tree:folder:work')).toEqual(['# Big', 'b1', '# Org', 'o1', 'o2']);
+    expect(shape('tree:list:org')).toEqual(['o1', 'o2']);
+    expect(shape('tree:inbox')).toEqual(['i1']);
+  });
+  it('Today keeps only what is due by today, still grouped', () => {
+    expect(shape('tree:today')).toEqual(['# Work › Big', 'b1', '# Work › Org', 'o2']);
+  });
+});

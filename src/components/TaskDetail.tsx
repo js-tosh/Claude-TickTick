@@ -202,69 +202,7 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
         <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />
 
         <MoreOptions task={task} list={list}>
-          <div className="field-grid">
-            {note && <DueEditor task={task} />}
-            {note && <ReminderEditor task={task} />}
-
-            <label className="field">
-              <span className="field-label">
-                <FlagIcon size={16} /> Priority
-              </span>
-              <select value={task.priority} onChange={(e) => updateTask(task.id, { priority: Number(e.target.value) as Priority })}>
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {PRIORITY_LABELS[p]}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <AssigneeField task={task} list={list} />
-
-            {task.parentId === null && !note && (
-              <label className="field">
-                <span className="field-label">
-                  <RepeatIcon size={16} /> Repeat
-                </span>
-                <select
-                  value={task.repeat}
-                  disabled={!task.dueDate}
-                  title={task.dueDate ? undefined : 'Set a due date first'}
-                  onChange={(e) => updateTask(task.id, { repeat: e.target.value as Repeat })}
-                >
-                  {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
-                    <option key={r} value={r}>
-                      {REPEAT_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            {task.parentId === null && (
-              <label className="field">
-                <span className="field-label">
-                  {note ? <NoteIcon size={16} /> : <MoveIcon size={16} />} Type
-                </span>
-                <select value={task.kind ?? 'task'} onChange={(e) => updateTask(task.id, { kind: e.target.value as ItemKind })}>
-                  {ITEM_KINDS.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-
-          {task.parentId === null && <PlaceEditor key={task.id} task={task} lists={lists} folders={folders} />}
-
-          <div className="field">
-            <span className="field-label">
-              <TagIcon size={16} /> Tags
-            </span>
-            <TagEditor key={task.id} task={task} />
-          </div>
+          <ExtraFields task={task} list={list} lists={lists} folders={folders} />
         </MoreOptions>
 
         <TaskFooter task={task} list={list} />
@@ -399,6 +337,81 @@ function TaskFooter({ task, list }: { task: Task; list: List | undefined }) {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * What "More options" holds: priority, who it's assigned to, repeat, type, where it lives
+ * (unless the form shows that already) and tags. A note's date is here too.
+ */
+export function ExtraFields({ task, list, lists, folders, showPlace = true }: { task: Task; list: List | undefined; lists: List[]; folders: Folder[]; showPlace?: boolean }) {
+  const note = isNote(task);
+  return (
+    <>
+      <div className="field-grid">
+        {note && <DueEditor task={task} />}
+        {note && <ReminderEditor task={task} />}
+
+        <label className="field">
+          <span className="field-label">
+            <FlagIcon size={16} /> Priority
+          </span>
+          <select value={task.priority} onChange={(e) => updateTask(task.id, { priority: Number(e.target.value) as Priority })}>
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <AssigneeField task={task} list={list} />
+
+        {task.parentId === null && !note && (
+          <label className="field">
+            <span className="field-label">
+              <RepeatIcon size={16} /> Repeat
+            </span>
+            <select
+              value={task.repeat}
+              disabled={!task.dueDate}
+              title={task.dueDate ? undefined : 'Set a due date first'}
+              onChange={(e) => updateTask(task.id, { repeat: e.target.value as Repeat })}
+            >
+              {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
+                <option key={r} value={r}>
+                  {REPEAT_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {task.parentId === null && (
+          <label className="field">
+            <span className="field-label">
+              {note ? <NoteIcon size={16} /> : <MoveIcon size={16} />} Type
+            </span>
+            <select value={task.kind ?? 'task'} onChange={(e) => updateTask(task.id, { kind: e.target.value as ItemKind })}>
+              {ITEM_KINDS.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {showPlace && task.parentId === null && <PlaceEditor key={task.id} task={task} lists={lists} folders={folders} />}
+
+      <div className="field">
+        <span className="field-label">
+          <TagIcon size={16} /> Tags
+        </span>
+        <TagEditor key={task.id} task={task} />
+      </div>
+    </>
+  );
+}
+
 const MORE_KEY = 'tt.moreOptions';
 function readMoreOpen(): boolean {
   try {
@@ -412,7 +425,7 @@ function readMoreOpen(): boolean {
  * "More options": priority, who it's assigned to, repeat, type, where it lives and tags,
  * folded away under one row that says what is set. Open or closed is remembered.
  */
-function MoreOptions({ task, list, children }: { task: Task; list: List | undefined; children: ReactNode }) {
+export function MoreOptions({ task, list, children }: { task: Task; list: List | undefined; children: ReactNode }) {
   const [open, setOpen] = useState(readMoreOpen);
   const user = useAuth().user;
   const toggle = () => {
@@ -723,7 +736,7 @@ function TagEditor({ task }: { task: Task }) {
   );
 }
 
-function SubtaskEditor({ task, subtasks }: { task: Task; subtasks: Task[] }) {
+export function SubtaskEditor({ task, subtasks }: { task: Task; subtasks: Task[] }) {
   const [draft, setDraft] = useState('');
   const { selectTask } = useUI();
   const add = async () => {

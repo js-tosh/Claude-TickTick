@@ -30,6 +30,8 @@ final class Widgets {
 
     static final String TYPE_TASKS = "tasks";
     static final String TYPE_WEEK = "week";
+    /** Like Tasks, grouped under folder and list headings ("tree:" views). */
+    static final String TYPE_TREE = "tree";
     static final String TYPE_FOCUS = "focus";
     static final String TYPE_HABITS = "habits";
     static final String TYPE_MATRIX = "matrix";
@@ -182,6 +184,7 @@ final class Widgets {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             refresh(c, m, TasksWidgetProvider.class, TYPE_TASKS);
             refresh(c, m, WeekWidgetProvider.class, TYPE_WEEK);
+            refresh(c, m, ListsWidgetProvider.class, TYPE_TREE);
             refresh(c, m, FocusWidgetProvider.class, TYPE_FOCUS);
             refresh(c, m, HabitsWidgetProvider.class, TYPE_HABITS);
             refresh(c, m, MatrixWidgetProvider.class, TYPE_MATRIX);
@@ -207,6 +210,13 @@ final class Widgets {
         }
     }
 
+    /** The kind of widget `id` is (for the list picker, which serves Tasks and Tasks by list). */
+    static String typeOf(Context c, int id) {
+        android.appwidget.AppWidgetProviderInfo info = AppWidgetManager.getInstance(c).getAppWidgetInfo(id);
+        if (info != null && info.provider.getClassName().endsWith("ListsWidgetProvider")) return TYPE_TREE;
+        return TYPE_TASKS;
+    }
+
     /** Redraw one widget by id (after a ‹ › tap). */
     static void refreshOne(Context c, int id) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
@@ -222,7 +232,7 @@ final class Widgets {
 
     static void update(Context c, AppWidgetManager m, int id, String type) {
         m.updateAppWidget(id, build(c, id, type));
-        if (TYPE_TASKS.equals(type) || TYPE_WEEK.equals(type)) m.notifyAppWidgetViewDataChanged(id, R.id.widget_list);
+        if (TYPE_TASKS.equals(type) || TYPE_WEEK.equals(type) || TYPE_TREE.equals(type)) m.notifyAppWidgetViewDataChanged(id, R.id.widget_list);
         if (TYPE_MATRIX.equals(type)) {
             for (int list : MATRIX_LIST) m.notifyAppWidgetViewDataChanged(id, list);
         }

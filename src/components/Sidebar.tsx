@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { locationOf, placeOf, sharedWith, shownFolderId, type Folder, type List, type Place } from '../db/types';
 import type { Counts, TagInfo } from '../hooks/useData';
 import { useUI, type View } from '../state/ui';
-import { deleteFolder, deleteList, updateFolder } from '../db/repo';
+import { deleteFolder, deleteList, moveLists, placeAmong, reorderFolders, reorderLists, updateFolder } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
-import { useLongPress } from '../lib/useLongPress';
+import { useHoldToDrag } from '../lib/useHoldToDrag';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import {
@@ -58,14 +58,31 @@ function NavItem({ v, icon, label, count }: { v: View; icon: ReactNode; label: s
   );
 }
 
-function ListRow({ list, nested, count, onDelete }: { list: List; nested?: boolean; count: number; onDelete: (l: List) => void }) {
-  const { view, setView, openDialog, selection, startSelection, toggleSelected } = useUI();
+/** Drops in the side panel: a list or folder dragged onto another row (see LocationSection). */
+type DropHandler = (kind: 'list' | 'folder', id: string, target: HTMLElement | null, place: 'before' | 'after' | 'into') => void;
+const DropContext = createContext<DropHandler>(() => undefined);
+
+function ListRow({ list, nested, folderId = null, count, onDelete }: { list: List; nested?: boolean; folderId?: string | null; count: number; onDelete: (l: List) => void }) {
+  const { view, setView, openDialog, selection, startSelection, toggleSelected, clearSelection } = useUI();
   const active = sameView(view, { kind: 'list', listId: list.id });
   const selecting = selection?.kind === 'lists';
   const picked = selecting && selection.ids.includes(list.id);
-  const press = useLongPress(() => startSelection('lists', list.id));
+  const onDrop = useContext(DropContext);
+  // Hold to select it (and others); hold and drag to move it.
+  const press = useHoldToDrag({
+    onHold: () => startSelection('lists', list.id),
+    onDragStart: clearSelection,
+    onDrop: (target, place) => onDrop('list', list.id, target, place),
+    canDropInto: true,
+  });
   return (
-    <div className={`nav-row${nested ? ' nested' : ''}${picked ? ' picked' : ''}`}>
+    <div
+      className={`nav-row${nested ? ' nested' : ''}${picked ? ' picked' : ''}`}
+      data-drag-id={list.id}
+      data-drag-kind="list"
+      data-drag-place={placeOf(list)}
+      data-drag-folder={folderId ?? ''}
+    >
       <button
         type="button"
         className={`nav-item${active && !selecting ? ' active' : ''}`}
@@ -352,7 +369,7 @@ function LocationSection({
   onDeleteList: (l: List) => void;
   onDeleteFolder: (f: Folder) => void;
 }) {
-  const { openDialog } = useUI();
+  const { openDialog, showToast } = useUI();
   const auth = useAuth();
   const sync = useSyncStatus();
   const cloudReady = auth.status === 'signedIn';
@@ -373,7 +390,40 @@ function LocationSection({
   const canAdd = place === 'local' || cloudReady;
   const empty = folders.length === 0 && topLevelLists.length === 0;
 
+  /** A list or folder of this section was dragged onto a row. */
+  const onDrop: DropHandler = (kind, id, target, where) => {
+    if (!target) return;
+    const t = { kind: target.dataset.dragKind, id: target.dataset.dragId ?? '', place: target.dataset.dragPlace, folder: target.dataset.dragFolder || null };
+    if (t.place !== place) {
+      showToast('To move between Local and Cloud, use Edit → Location.');
+      return;
+    }
+    void (async () => {
+      if (kind === 'folder') {
+        if (t.kind !== 'folder') return;
+        await reorderFolders(placeAmong(folders.map((f) => f.id), id, t.id, where === 'after'));
+        return;
+      }
+      const list = lists.find((l) => l.id === id);
+      if (!list) return;
+      // Onto a folder: into it, at the end. Onto a list: next to it, in its folder.
+      const folderId = t.kind === 'folder' ? t.id : t.folder;
+      const nextTo = t.kind === 'folder' ? null : t.id;
+      if (shownFolderId(list, folderIds) !== folderId) {
+        await moveLists([id], folderId);
+        const moved = await db.lists.get(id);
+        if (!moved || (moved.folderId ?? null) !== folderId) {
+          showToast("That folder belongs to someone else, so your list can't go in it.");
+          return;
+        }
+      }
+      const siblings = lists.filter((l) => !l.isInbox && l.id !== id && shownFolderId(l, folderIds) === folderId).map((l) => l.id);
+      await reorderLists(placeAmong(siblings, id, nextTo, where === 'after'));
+    })();
+  };
+
   return (
+    <DropContext.Provider value={onDrop}>
     <div className={`nav-group location-section loc-${location}`}>
       <div className="nav-heading">
         <span className="location-title">
@@ -397,49 +447,12 @@ function LocationSection({
         const openCount = inside.reduce((n, l) => n + (counts.perList.get(l.id) ?? 0), 0);
         return (
           <div key={f.id} className="folder">
-            <div className="nav-row">
-              <button
-                type="button"
-                className="nav-item folder-toggle"
-                onClick={() => updateFolder(f.id, { collapsed: !f.collapsed })}
-                aria-expanded={!f.collapsed}
-              >
-                <span className={`nav-icon chevron${f.collapsed ? '' : ' open'}`}>
-                  <ChevronIcon size={14} />
-                </span>
-                <span className="nav-icon">
-                  <FolderIcon />
-                </span>
-                <span className="nav-label">
-                  {f.name}
-                  <SharedBadge item={f} />
-                </span>
-                {f.collapsed && openCount > 0 && <span className="nav-count">{openCount}</span>}
-              </button>
-              <Menu
-                label={`Options for folder ${f.name}`}
-                trigger={<MoreIcon size={16} />}
-                className="row-menu"
-                items={
-                  locationOf(f) === 'shared'
-                    ? [
-                        { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
-                        { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
-                      ]
-                    : [
-                        { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
-                        { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
-                        { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
-                        { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
-                      ]
-                }
-              />
-            </div>
+            <FolderRow folder={f} openCount={openCount} onDeleteFolder={onDeleteFolder} />
             {!f.collapsed && (
               <div className="folder-lists">
                 {inside.length === 0 && <div className="nav-empty">No lists yet</div>}
                 {inside.map((l) => (
-                  <ListRow key={l.id} list={l} nested count={counts.perList.get(l.id) ?? 0} onDelete={onDeleteList} />
+                  <ListRow key={l.id} list={l} nested folderId={f.id} count={counts.perList.get(l.id) ?? 0} onDelete={onDeleteList} />
                 ))}
               </div>
             )}
@@ -476,6 +489,56 @@ function LocationSection({
           Sign in
         </button>
       )}
+    </div>
+    </DropContext.Provider>
+  );
+}
+
+/** A folder in the side panel: tap to open or close it; hold and drag to move it among the folders. */
+function FolderRow({ folder: f, openCount, onDeleteFolder }: { folder: Folder; openCount: number; onDeleteFolder: (f: Folder) => void }) {
+  const { openDialog } = useUI();
+  const onDrop = useContext(DropContext);
+  const location = placeOf(f);
+  const press = useHoldToDrag({ onDrop: (target, place) => onDrop('folder', f.id, target, place) });
+  return (
+    <div className="nav-row" data-drag-id={f.id} data-drag-kind="folder" data-drag-place={location}>
+      <button
+        type="button"
+        className="nav-item folder-toggle"
+        onClick={() => updateFolder(f.id, { collapsed: !f.collapsed })}
+        aria-expanded={!f.collapsed}
+        {...press}
+      >
+        <span className={`nav-icon chevron${f.collapsed ? '' : ' open'}`}>
+          <ChevronIcon size={14} />
+        </span>
+        <span className="nav-icon">
+          <FolderIcon />
+        </span>
+        <span className="nav-label">
+          {f.name}
+          <SharedBadge item={f} />
+        </span>
+        {f.collapsed && openCount > 0 && <span className="nav-count">{openCount}</span>}
+      </button>
+      <Menu
+        label={`Options for folder ${f.name}`}
+        trigger={<MoreIcon size={16} />}
+        className="row-menu"
+        items={
+          locationOf(f) === 'shared'
+            ? [
+                { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
+                { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
+              ]
+            : [
+                { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
+                { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
+                { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
+                { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
+              ]
+        }
+      />
     </div>
   );
 }

@@ -66,7 +66,13 @@ public class TasksWidgetService extends RemoteViewsService {
                 : Widgets.TYPE_WEEK.equals(type) ? "week" : WidgetStore.config(context, widgetId).optString("key", "inbox");
             try {
                 JSONObject views = data.optJSONObject("views");
-                addTasks(views == null ? null : views.optJSONArray(key));
+                JSONArray rows = views == null ? null : views.optJSONArray(key);
+                // Tasks by list: the same view, grouped under folder and list (until the app has made it, ungrouped).
+                if (views != null && Widgets.TYPE_TREE.equals(type) && fixedView == null) {
+                    JSONArray tree = views.optJSONArray("tree:" + key);
+                    if (tree != null) rows = tree;
+                }
+                addTasks(rows);
             } catch (Exception ignored) {}
         }
 

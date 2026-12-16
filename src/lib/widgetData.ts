@@ -7,7 +7,7 @@
 import { format } from 'date-fns';
 import { paletteDef, widgetAccent } from './palettes';
 import type { FocusSession, Folder, Habit, HabitLog, List, Task } from '../db/types';
-import { locationOf } from '../db/types';
+import { locationOf, placeOf, shownFolderId } from '../db/types';
 import { sortTasks } from '../hooks/useData';
 import { addDaysKey, formatDayHeading, formatDueLabel, parseKey } from './dates';
 import { currentStreak, goalAmount, groupLogs, isDoneValue, isScheduled } from './habitStats';
@@ -205,6 +205,8 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     const ids = new Set(input.lists.filter((l) => l.folderId === f.id).map((l) => l.id));
     views[`folder:${f.id}`] = grouped(open.filter((t) => ids.has(t.listId)));
   }
+  addTreeViews(views, input, open, toWidget);
+
   // Eisenhower quadrants: tasks only (notes have nothing to tick off).
   for (const p of [5, 3, 1, 0]) views[`prio:${p}`] = sorted(open.filter((t) => t.kind !== 'note' && t.priority === p)).map(toWidget);
 
@@ -271,4 +273,57 @@ function accentOf(palette: Palette): { accent?: WidgetData['accent'] } {
   return a
     ? { accent: { light: a.accent, dark: a.accentDark, soft: a.soft, softDark: a.softDark, bg: a.bg, bgDark: a.bgDark, track: a.track, trackDark: a.trackDark } }
     : {};
+}
+
+// ---- The "Lists" widget: tasks under their folder and list ---------------------------------------
+
+/** At most this many tasks per list, and in all, in the "Lists" widget. */
+const TREE_PER_LIST = 15;
+const TREE_MAX = 80;
+
+/**
+ * Views "tree:<key>" for the widget that groups tasks by folder and list (keys as for the
+ * Tasks widget: all, today, week, inbox, folder:<id>, list:<id>). Lists come in the side
+ * panel's order: Inbox, then Local and Cloud, each folder's lists, then lists outside folders.
+ * Tasks keep their own order in the list.
+ */
+function addTreeViews(views: Record<string, WidgetRow[]>, input: WidgetInput, open: Task[], toWidget: (t: Task) => WidgetTask) {
+  const bySort = <T extends { sortOrder: number }>(xs: T[]) => [...xs].sort((a, b) => a.sortOrder - b.sortOrder);
+  const foldersHere = new Set(input.folders.map((f) => f.id));
+  const ordered: { list: List; heading: string; folderId: string | null }[] = [];
+  const inbox = input.lists.find((l) => l.isInbox);
+  if (inbox) ordered.push({ list: inbox, heading: inbox.name || 'Inbox', folderId: null });
+  for (const place of ['local', 'cloud'] as const) {
+    const lists = bySort(input.lists.filter((l) => !l.isInbox && placeOf(l) === place));
+    for (const f of bySort(input.folders.filter((x) => placeOf(x) === place))) {
+      for (const l of lists.filter((x) => shownFolderId(x, foldersHere) === f.id)) ordered.push({ list: l, heading: `${f.name} › ${l.name}`, folderId: f.id });
+    }
+    for (const l of lists.filter((x) => shownFolderId(x, foldersHere) === null)) ordered.push({ list: l, heading: l.name, folderId: null });
+  }
+  const tree = (pick: typeof ordered, tasks: Task[], headings = true): WidgetRow[] => {
+    const out: WidgetRow[] = [];
+    let n = 0;
+    for (const { list, heading } of pick) {
+      const mine = sortTasks(tasks.filter((t) => t.listId === list.id), 'manual').slice(0, TREE_PER_LIST);
+      if (!mine.length) continue;
+      if (headings) out.push({ h: heading, k: `list:${list.id}` });
+      for (const t of mine) {
+        out.push(toWidget(t));
+        if (++n >= TREE_MAX) return out;
+      }
+    }
+    return out;
+  };
+  const weekEnd = addDaysKey(input.today, 6);
+  views['tree:all'] = tree(ordered, open);
+  views['tree:today'] = tree(ordered, open.filter((t) => t.dueDate && t.dueDate <= input.today));
+  views['tree:week'] = tree(ordered, open.filter((t) => t.dueDate && t.dueDate <= weekEnd));
+  if (inbox) views['tree:inbox'] = tree([{ list: inbox, heading: '', folderId: null }], open, false);
+  for (const f of input.folders) {
+    views[`tree:folder:${f.id}`] = tree(
+      ordered.filter((o) => o.folderId === f.id).map((o) => ({ ...o, heading: o.list.name })),
+      open,
+    );
+  }
+  for (const o of ordered) views[`tree:list:${o.list.id}`] = tree([o], open, false);
 }

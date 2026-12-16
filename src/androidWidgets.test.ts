@@ -104,3 +104,19 @@ describe('widget colours', () => {
     for (const key of ['"dark" : "light"', '"softDark" : "soft"', '"bgDark" : "bg"', '"trackDark" : "track"']) expect(java).toContain(key);
   });
 });
+
+describe('the "Tasks by list" widget and the list picker', () => {
+  const manifest = Object.values(import.meta.glob('../android/app/src/main/AndroidManifest.xml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)[0];
+  const java = (name: string) => Object.entries(sources).find(([path]) => path.endsWith(`/${name}`))![1];
+  it('is declared, with its picture, and draws the grouped ("tree:") views', () => {
+    expect(manifest).toMatch(/android:name="\.ListsWidgetProvider"[\s\S]*?@xml\/widget_tree_info/);
+    expect(java('Widgets.java')).toContain('refresh(c, m, ListsWidgetProvider.class, TYPE_TREE)');
+    expect(java('TasksWidgetService.java')).toContain('"tree:" + key');
+    expect(java('TasksWidgetConfigActivity.java')).toContain('Widgets.typeOf(this, widgetId)');
+  });
+  it('picks a list in its own small window: closing it goes back to the home screen, not the app (the bug)', () => {
+    for (const name of ['TasksWidgetConfigActivity', 'HabitWidgetConfigActivity']) {
+      expect(manifest).toMatch(new RegExp(`android:name="\\.${name}"[^>]*android:taskAffinity=""`));
+    }
+  });
+});

@@ -6,6 +6,8 @@
     <string name="custom_url_scheme">com.family.tasks</string>
     <string name="widget_tasks_name">Tasks</string>
     <string name="widget_tasks_description">Tasks from any list, folder or view, with a button to add and a circle to complete.</string>
+    <string name="widget_tree_name">Tasks by list</string>
+    <string name="widget_tree_description">Tasks from any list, folder or view, grouped under their folder and list.</string>
     <string name="widget_week_name">Next 7 days</string>
     <string name="widget_week_description">What is coming up in the next 7 days, by day.</string>
     <string name="widget_focus_name">Focus timer</string>
