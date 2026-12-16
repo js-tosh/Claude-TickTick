@@ -232,11 +232,36 @@ function dots(ink: string, a: number) {
     .join('');
 }
 
-/** What the home-screen widgets need of the palette: the accent, light and dark. */
-export function widgetAccent(id: Palette): { accent: string; accentDark: string; soft: string; softDark: string } | null {
+export interface WidgetColours {
+  accent: string;
+  accentDark: string;
+  /** The handwriting widget's pad. */
+  soft: string;
+  softDark: string;
+  /** The widget card, tinted like the app's side panel. */
+  bg: string;
+  bgDark: string;
+  /** Empty progress rings and bars. */
+  track: string;
+  trackDark: string;
+}
+
+/** What the home-screen widgets need of the palette: accent, card and track colours, light and dark. */
+export function widgetAccent(id: Palette): WidgetColours | null {
   const def = paletteDef(id);
-  if (!def.accent || !def.accentDark || !def.tint) return null;
-  return { accent: def.accent, accentDark: def.accentDark, soft: mix(def.tint, '#ffffff', 0.3), softDark: mix(def.accentDark, '#18191c', 0.25) };
+  const v = paletteVars(def);
+  if (!v || !def.accent || !def.accentDark || !def.tint) return null;
+  return {
+    accent: def.accent,
+    accentDark: def.accentDark,
+    soft: mix(def.tint, '#ffffff', 0.3),
+    softDark: mix(def.accentDark, v.dark['bg-elev'], 0.25),
+    bg: v.light['bg-sidebar'],
+    bgDark: v.dark['bg-elev'],
+    // A faint shade of the accent, so empty rings and bars still show on the tinted card.
+    track: mix(def.accent, v.light['bg-sidebar'], 0.18),
+    trackDark: mix(def.accentDark, v.dark['bg-elev'], 0.2),
+  };
 }
 
 /** The colour band at the top of the list in themed palettes: `colour` at `alpha`, fading out. */

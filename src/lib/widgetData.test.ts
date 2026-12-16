@@ -133,3 +133,21 @@ describe('buildWidgetData: how the widgets look', () => {
     expect(data).toMatchObject({ wtheme: 'dark', opacity: 35, theme: 'system' });
   });
 });
+
+describe('buildWidgetData: palette colours for the widgets', () => {
+  const lists = [list({ id: 'inbox', name: 'Inbox', isInbox: true })];
+  it('sends a made palette’s accent, card and track, light and dark', () => {
+    const data = buildWidgetData({ ...base, palette: 'lilac', tasks: [], lists, folders: [] });
+    expect(data.accent).toBeDefined();
+    for (const k of ['light', 'dark', 'soft', 'softDark', 'bg', 'bgDark', 'track', 'trackDark'] as const) expect(data.accent![k]).toMatch(/^#[0-9a-f]{6}$/);
+    // The card is tinted, not plain white.
+    expect(data.accent!.bg).not.toBe('#ffffff');
+  });
+  it('leaves Classic and Mellow Green to their own widget colours', () => {
+    expect(buildWidgetData({ ...base, palette: 'classic', tasks: [], lists, folders: [] }).accent).toBeUndefined();
+    expect(buildWidgetData({ ...base, palette: 'mellow', tasks: [], lists, folders: [] }).accent).toBeUndefined();
+  });
+  it('makes Midnight widgets dark', () => {
+    expect(buildWidgetData({ ...base, palette: 'midnight', theme: 'light', tasks: [], lists, folders: [] }).theme).toBe('dark');
+  });
+});

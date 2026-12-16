@@ -74,7 +74,7 @@ export interface WidgetData {
   palette: Palette;
   theme: Theme;
   /** A made palette's colours (src/lib/palettes.ts), for the widgets' accent; absent for Classic and Mellow Green. */
-  accent?: { light: string; dark: string; soft: string; softDark: string };
+  accent?: { light: string; dark: string; soft: string; softDark: string; bg: string; bgDark: string; track: string; trackDark: string };
   /** Widgets' own light / dark choice ('app' = like the app). */
   wtheme: 'app' | 'light' | 'dark';
   /** Widget background opacity, 0 (see-through) to 100 (solid). */
@@ -268,5 +268,7 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
 
 function accentOf(palette: Palette): { accent?: WidgetData['accent'] } {
   const a = widgetAccent(palette);
-  return a ? { accent: { light: a.accent, dark: a.accentDark, soft: a.soft, softDark: a.softDark } } : {};
+  return a
+    ? { accent: { light: a.accent, dark: a.accentDark, soft: a.soft, softDark: a.softDark, bg: a.bg, bgDark: a.bgDark, track: a.track, trackDark: a.trackDark } }
+    : {};
 }

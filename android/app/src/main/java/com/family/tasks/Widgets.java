@@ -114,7 +114,8 @@ final class Widgets {
                 k.soft = Color.parseColor("#DEE6FF");
                 k.softText = Color.parseColor("#1C2B5E");
             }
-            // The other palettes (Ocean, Lilac, Spring, …): their accent, light or dark.
+            // The other palettes (Ocean, Lilac, Spring, …): their accent, and a card and track tinted
+            // like the app's side panel, light or dark.
             JSONObject a = data.optJSONObject("accent");
             if (a != null && !mellow) {
                 try {
@@ -122,6 +123,10 @@ final class Widgets {
                     k.accentText = readableOn(k.accent);
                     k.soft = Color.parseColor(a.getString(dark ? "softDark" : "soft"));
                     k.softText = readableOn(k.soft);
+                    String bg = a.optString(dark ? "bgDark" : "bg", "");
+                    if (!bg.isEmpty()) k.bg = Color.parseColor(bg);
+                    String track = a.optString(dark ? "trackDark" : "track", "");
+                    if (!track.isEmpty()) k.track = Color.parseColor(track);
                 } catch (Exception ignored) {
                     // keep the Classic colours
                 }

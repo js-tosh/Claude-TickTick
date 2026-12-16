@@ -1,5 +1,5 @@
 import { PALETTES, useUI, type Theme } from '../../state/ui';
-import { decorImage, paletteDef, type PaletteDef } from '../../lib/palettes';
+import { decorImage, paletteDef, widgetAccent, type PaletteDef } from '../../lib/palettes';
 import { updateSettings, useSettings, WIDGET_THEMES } from '../../state/settings';
 import { isNative } from '../../lib/platform';
 import { MoonIcon, SunIcon } from '../Icons';
@@ -60,14 +60,17 @@ export function WidgetLook() {
   const { widgetOpacity, widgetTheme } = useSettings();
   const { theme, palette } = useUI();
   const systemDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  const dark = widgetTheme === 'dark' || (widgetTheme === 'app' && (theme === 'dark' || (theme === 'system' && systemDark)));
+  const appDark = paletteDef(palette).alwaysDark || theme === 'dark' || (theme === 'system' && systemDark);
+  const dark = widgetTheme === 'dark' || (widgetTheme === 'app' && appDark);
+  // The palette's own card and accent (not for Classic and Mellow Green, which have theirs in CSS).
+  const own = widgetAccent(palette);
   return (
     <div className="settings-group">
       <h3>Home-screen widgets</h3>
       <div className="widget-preview" aria-hidden="true">
         <div className={`widget-preview-card${dark ? ' dark' : ''}${palette === 'mellow' ? ' mellow' : ''}`}>
-          <span className="widget-preview-bg" style={{ opacity: widgetOpacity / 100 }} />
-          <strong>Today</strong>
+          <span className="widget-preview-bg" style={{ opacity: widgetOpacity / 100, ...(own ? { background: dark ? own.bgDark : own.bg } : {}) }} />
+          <strong style={own ? { color: dark ? own.accentDark : own.accent } : undefined}>Today</strong>
           <span>○ Buy milk</span>
           <span>○ Call the school</span>
         </div>

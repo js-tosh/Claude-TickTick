@@ -97,3 +97,10 @@ describe('the handwriting widget', () => {
     expect(source('QuickAddActivity')).toContain('id + ".png"');
   });
 });
+
+describe('widget colours', () => {
+  it('take the palette’s accent, card and track (light and dark) when the app sends them', () => {
+    const java = Object.entries(sources).find(([path]) => path.endsWith('/Widgets.java'))![1];
+    for (const key of ['"dark" : "light"', '"softDark" : "soft"', '"bgDark" : "bg"', '"trackDark" : "track"']) expect(java).toContain(key);
+  });
+});
