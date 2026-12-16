@@ -153,13 +153,20 @@ export interface AttachmentEngine {
 /** What planSync sees of a local attachment. */
 type LocalDoc = SyncDoc & { taskId: string; listId: string };
 
-export function startAttachmentEngine(remote: AttachmentRemote, uid: string): AttachmentEngine {
+export function startAttachmentEngine(remote: AttachmentRemote, uid: string, opts: { listRetryMs?: number } = {}): AttachmentEngine {
   const answers = new Map<AttachmentSource, Map<string, AttachmentMeta>>();
   const trusted = new Set<AttachmentSource>();
   /** Lists other people own (and shared with me) whose attachments we follow. */
   let sharedLists: string[] = [];
-  /** Shared lists whose query was refused (e.g. I was just removed): left alone until the lists change. */
+  /**
+   * Shared lists whose query was refused: left alone (nothing pulled, pushed or deleted for them)
+   * and asked again shortly. Refused because the rules were not published yet, or because I was
+   * just removed from the list (it then leaves this phone with the list sync).
+   */
   const failedLists = new Set<string>();
+  let listRetry: ReturnType<typeof setTimeout> | undefined;
+  const FIRST_LIST_RETRY = opts.listRetryMs ?? 30_000;
+  let listRetryDelay = FIRST_LIST_RETRY;
   let watch: AttachmentWatch | null = null;
   /** key → `updatedAt` being sent (-1: being deleted), until the cloud confirms. */
   const inFlight = new Map<string, number>();
@@ -208,6 +215,15 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
     timer = setTimeout(() => void run(), delay);
   };
 
+  /** Ask again for the shared lists that were refused. */
+  function retryFailedLists() {
+    clearTimeout(listRetry);
+    if (stopped || !failedLists.size) return;
+    failedLists.clear();
+    watch?.watchLists(sharedLists);
+    schedule(100);
+  }
+
   /** Follow the attachments of the lists shared with me that this phone has. */
   function followLists(lists: List[]) {
     const next = lists
@@ -232,11 +248,14 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
   }
 
   async function makePlan(): Promise<Planned> {
-    const [refs, listRows, shadowRows] = await Promise.all([
+    const [refs, listRows, shadowRows, listShadows] = await Promise.all([
       attachmentRefs(),
       db.lists.toArray(),
       db.syncShadow.where('key').startsWith(PREFIX).toArray(),
+      db.syncShadow.where('key').startsWith('lists:').primaryKeys(),
     ]);
+    /** My lists the cloud has confirmed (the security rules check the list exists before taking an attachment). */
+    const listsInCloud = new Set((listShadows as string[]).map((k) => k.slice('lists:'.length)));
     followLists(listRows);
     const remoteNow = merged();
     const taskIds = [...new Set([...refs.map((r) => r.taskId), ...[...remoteNow.values()].map((m) => m.taskId)])];
@@ -247,12 +266,16 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
 
     const local = new Map<string, LocalDoc>();
     const outOfScope = new Set<string>();
-    /** Attachments of shared lists whose query failed: not planned at all this round. */
+    /**
+     * Not planned at all this round: attachments of shared lists whose query failed, and of my
+     * new Cloud lists that have not reached the cloud yet (they go once the list has).
+     */
     const skip = new Set<string>();
     for (const r of refs) {
       const task = tasks.get(r.taskId);
       const list = task ? lists.get(task.listId) : undefined;
-      if (list && failedLists.has(list.id)) skip.add(r.id);
+      const notYet = !!list && locationOf(list) === 'cloud' && !listsInCloud.has(list.id);
+      if (list && (failedLists.has(list.id) || notYet)) skip.add(r.id);
       else if (list && locationOf(list) !== 'local' && r.size <= MAX_SYNC_BYTES) {
         local.set(r.id, { id: r.id, updatedAt: r.updatedAt, taskId: r.taskId, listId: list.id });
       } else outOfScope.add(r.id);
@@ -460,9 +483,13 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
           answers.set(source, new Map(metas.map((m) => [m.id, m])));
           if (isTrusted) trusted.add(source);
           if (source === 'own') {
-            // The cloud answered our query: reading is allowed (again).
+            // The cloud answered our query: reading is allowed (again). If it had refused before (rules
+            // not published yet), the shared lists it refused then are worth asking again now.
             listenDelay = FIRST_RETRY;
+            if (readRefused) retryFailedLists();
             readRefused = false;
+          } else {
+            listRetryDelay = FIRST_LIST_RETRY;
           }
           publish();
           schedule(100);
@@ -472,8 +499,11 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
           answers.delete(source);
           trusted.delete(source);
           if (source !== 'own') {
-            // That list's attachments can't be read (e.g. it was just unshared): leave them alone.
+            // That list's attachments can't be read: leave them alone for now, and ask again soon.
             failedLists.add(source.slice('list:'.length));
+            clearTimeout(listRetry);
+            listRetry = setTimeout(retryFailedLists, listRetryDelay);
+            listRetryDelay = Math.min(listRetryDelay * 2, 5 * 60_000);
             schedule(100);
             return;
           }
@@ -515,6 +545,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
       clearTimeout(relisten);
       listen();
     }
+    if (failedLists.size) retryFailedLists();
     if (saveRefused) {
       blockedUntil = 0;
       schedule(200);
@@ -524,7 +555,13 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
 
   // This phone's own changes: attachments added, changed or removed, tasks arriving or moving, lists moving.
   const watching = liveQuery(() =>
-    Promise.all([db.attachments.orderBy('[taskId+updatedAt+size]').keys(), db.tasks.toCollection().primaryKeys(), db.lists.toArray()]),
+    Promise.all([
+      db.attachments.orderBy('[taskId+updatedAt+size]').keys(),
+      db.tasks.toCollection().primaryKeys(),
+      db.lists.toArray(),
+      // A new Cloud list confirmed by the cloud: its attachments can go now.
+      db.syncShadow.where('key').startsWith('lists:').primaryKeys(),
+    ]),
   ).subscribe({ next: () => schedule(500), error: () => undefined });
 
   publish();
@@ -534,6 +571,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
       stopped = true;
       clearTimeout(timer);
       clearTimeout(relisten);
+      clearTimeout(listRetry);
       watching.unsubscribe();
       watch?.stop();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);

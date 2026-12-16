@@ -95,6 +95,33 @@ describe('"Save your changes?" in the task editor', () => {
     s.stop();
   });
 
+  it('Discard leaves alone attachments and subtasks that arrived from the cloud meanwhile', async () => {
+    const list = await createList('Home');
+    const t = await createTask({ listId: list.id, title: 'Plan' });
+    const s = await open(t.id);
+    const [mine] = await addAttachments(t.id, [{ name: 'mine.jpg', type: 'image/jpeg', data: bytes(1) }]);
+    // As the sync writes them: straight into the database, not through the editor.
+    await db.attachments.put({ ...mine, id: 'theirs', name: 'theirs.png', createdAt: 1, updatedAt: 1, dataAt: 1 });
+    await db.tasks.add({ ...t, id: 'their-sub', parentId: t.id, title: 'Theirs' });
+    expect(await unsavedChanges(s.snap, s.touched)).toBe(true);
+    await discardChanges(s.snap, s.touched);
+    expect((await attachmentsOf(t.id)).map((a) => a.id)).toEqual(['theirs']);
+    expect(await db.tasks.get('their-sub')).toBeTruthy();
+    s.stop();
+  });
+
+  it('does not ask to save when the only difference came from the cloud', async () => {
+    const list = await createList('Home');
+    const t = await createTask({ listId: list.id, title: 'Plan' });
+    const s = await open(t.id);
+    // Added and removed again here (attachments were touched), while one arrived from the cloud.
+    const [mine] = await addAttachments(t.id, [{ name: 'mine.jpg', type: 'image/jpeg', data: bytes(1) }]);
+    await deleteAttachment(mine.id);
+    await db.attachments.put({ ...mine, id: 'theirs', name: 'theirs.png', createdAt: 1, updatedAt: 1, dataAt: 1 });
+    expect(await unsavedChanges(s.snap, s.touched)).toBe(false);
+    s.stop();
+  });
+
   it('records who edited a task, and that adding an attachment is an edit', async () => {
     const list = await createList('Home');
     setCurrentAccount('u1');

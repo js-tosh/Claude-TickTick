@@ -13,9 +13,9 @@ import { editStamp } from './account';
 import { emitTaskEdit } from './editEvents';
 
 /** An attachment change is an edit of its task: "Edited by" and the task's own sync follow it. */
-async function touchTask(taskId: string): Promise<void> {
+async function touchTask(taskId: string, added?: string[]): Promise<void> {
   await db.tasks.update(taskId, editStamp());
-  emitTaskEdit({ taskId, part: 'attachments' });
+  emitTaskEdit({ taskId, part: 'attachments', ...(added ? { added } : {}) });
 }
 
 export async function addAttachments(taskId: string, files: PreparedFile[]): Promise<Attachment[]> {
@@ -35,7 +35,7 @@ export async function addAttachments(taskId: string, files: PreparedFile[]): Pro
     dataAt: createdAt + i,
   }));
   await db.attachments.bulkAdd(rows);
-  await touchTask(taskId);
+  await touchTask(taskId, rows.map((r) => r.id));
   return rows;
 }
 

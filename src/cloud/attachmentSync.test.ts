@@ -34,6 +34,8 @@ class FakeAttachmentCloud implements AttachmentRemote {
   uid = '';
   lists = new Set<string>();
   saves: { meta: AttachmentMeta; withParts: boolean }[] = [];
+  /** Lists whose query the cloud refuses (rules not published, or not shared with me). */
+  refuseLists = new Set<string>();
   removes: string[] = [];
   refuse: string | null = null;
 
@@ -46,7 +48,11 @@ class FakeAttachmentCloud implements AttachmentRemote {
         this.handlers = null;
       },
       watchLists: (ids) => {
-        this.lists = new Set(ids);
+        // Like Firestore: a refused query reports an error once and stops.
+        for (const id of ids) {
+          if (this.refuseLists.has(id)) this.handlers?.onError(`list:${id}`, Object.assign(new Error('nope'), { code: 'permission-denied' }));
+        }
+        this.lists = new Set(ids.filter((id) => !this.refuseLists.has(id)));
         this.emit();
       },
     };
@@ -120,10 +126,16 @@ const bytes = (...b: number[]) => new Uint8Array(b).buffer;
 const page = (color: string): InkDoc => ({ ...newInkDoc(), strokes: [{ tool: 'pen', color, size: 3, points: [10, 20, 0.7, 0, 30, 40, 0.8, 16] }] });
 const asArray = (buf: ArrayBuffer | undefined) => (buf ? Array.from(new Uint8Array(buf)) : null);
 const settle = () => new Promise((r) => setTimeout(r, 900));
+/** A Cloud list of mine that the list sync has already put in the cloud. */
+async function myCloudList(name: string): Promise<List> {
+  const l = await createList(name, null, null, 'cloud');
+  await db.syncShadow.put({ key: `lists:${l.id}`, at: l.updatedAt });
+  return l;
+}
 
 let cloud: FakeAttachmentCloud;
 let engine: AttachmentEngine | null = null;
-const start = () => (engine = startAttachmentEngine(cloud, ME));
+const start = () => (engine = startAttachmentEngine(cloud, ME, { listRetryMs: 300 }));
 
 beforeEach(async () => {
   await clearAll();
@@ -188,7 +200,7 @@ describe('attachment contents in parts', () => {
 
 describe('attachment sync', () => {
   it('sends attachments of tasks in Cloud lists, owned by me, and never those in Local lists', async () => {
-    const cloudList = await createList('Shopping', null, null, 'cloud');
+    const cloudList = await myCloudList('Shopping');
     const localList = await createList('Diary', null, null, 'local');
     const t1 = await createTask({ listId: cloudList.id, title: 'milk' });
     const t2 = await createTask({ listId: localList.id, title: 'secret' });
@@ -205,7 +217,7 @@ describe('attachment sync', () => {
   });
 
   it('brings down a handwritten page added on another phone, strokes and all', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'plan' });
     const ink = page('#2f5bd3');
     cloud.remoteSave(remoteMeta('P', t.id, list.id, { ownerId: ME }), { data: bytes(7, 7, 7), ink });
@@ -218,7 +230,7 @@ describe('attachment sync', () => {
   });
 
   it('replaces a page here when it is edited on another phone (the bug)', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'plan' });
     const [a] = await addAttachments(t.id, [{ name: 'page.png', type: 'image/png', data: bytes(1), ink: newInkDoc() }]);
     start();
@@ -233,7 +245,7 @@ describe('attachment sync', () => {
   });
 
   it('sends a page edited here; a task moving on (repeat) sends only the description', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'water plants', dueDate: '2026-12-01', repeat: 'daily' });
     const [a] = await addAttachments(t.id, [{ name: 'page.png', type: 'image/png', data: bytes(1), ink: newInkDoc() }]);
     start();
@@ -250,8 +262,8 @@ describe('attachment sync', () => {
   });
 
   it('files an attachment under its task’s new list, and removes it from the cloud when the task goes Local', async () => {
-    const one = await createList('One', null, null, 'cloud');
-    const two = await createList('Two', null, null, 'cloud');
+    const one = await myCloudList('One');
+    const two = await myCloudList('Two');
     const local = await createList('Mine', null, null, 'local');
     const t = await createTask({ listId: one.id, title: 'x' });
     const [a] = await addAttachments(t.id, [{ name: 'a.pdf', type: 'application/pdf', data: bytes(5) }]);
@@ -266,7 +278,7 @@ describe('attachment sync', () => {
   });
 
   it('deletes in the cloud what is removed here, and here what was removed elsewhere', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'x' });
     const [a, b] = await addAttachments(t.id, [
       { name: 'a.jpg', type: 'image/jpeg', data: bytes(1) },
@@ -281,7 +293,7 @@ describe('attachment sync', () => {
   });
 
   it('waits for the task to arrive before bringing down its attachment', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     cloud.remoteSave(remoteMeta('Q', 'later', list.id, { ownerId: ME }), { data: bytes(3) });
     start();
     await settle();
@@ -315,8 +327,47 @@ describe('attachment sync', () => {
     expect(cloud.removes).toHaveLength(0);
   });
 
+  it('asks again for a shared list the cloud refused, and brings its attachments once allowed (the bug)', async () => {
+    const list = await theirList('edit');
+    const t = await createTask({ id: 'ST', listId: (await createList('tmp')).id, title: 'theirs' });
+    await db.tasks.update(t.id, { listId: list.id });
+    cloud.remoteSave(remoteMeta('R', 'ST', list.id), { data: bytes(8) });
+    cloud.refuseLists.add(list.id); // e.g. the old security rules
+    start();
+    await settle();
+    expect(await db.attachments.get('R')).toBeUndefined();
+    cloud.refuseLists.clear(); // the new rules are published
+    await until(async () => !!(await db.attachments.get('R')), 'the attachment once the list is allowed', 6000);
+  });
+
+  it('never deletes anything of a shared list while its query is refused', async () => {
+    const list = await theirList('edit');
+    const t = await createTask({ id: 'ST', listId: (await createList('tmp')).id, title: 'theirs' });
+    await db.tasks.update(t.id, { listId: list.id });
+    cloud.remoteSave(remoteMeta('R', 'ST', list.id), { data: bytes(8) });
+    start();
+    await until(async () => !!(await db.attachments.get('R')), 'it to come down');
+    engine!.stop();
+    cloud.refuseLists.add(list.id);
+    start();
+    await settle();
+    expect(await db.attachments.get('R')).toBeTruthy();
+    expect(cloud.metas.has('R')).toBe(true);
+  });
+
+  it('waits for a new Cloud list to reach the cloud before sending its attachments', async () => {
+    const list = await createList('Fresh', null, null, 'cloud');
+    const t = await createTask({ listId: list.id, title: 'x' });
+    const [a] = await addAttachments(t.id, [{ name: 'a.jpg', type: 'image/jpeg', data: bytes(1) }]);
+    start();
+    await settle();
+    expect(cloud.saves).toHaveLength(0);
+    await db.syncShadow.put({ key: `lists:${list.id}`, at: list.updatedAt }); // the list sync confirmed it
+    await until(() => cloud.metas.has(a.id), 'it to go up once the list is in the cloud');
+  });
+
   it('keeps attachments over the limit on this phone', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'x' });
     const [big] = await addAttachments(t.id, [{ name: 'video.mp4', type: 'video/mp4', data: new ArrayBuffer(MAX_SYNC_BYTES + 1) }]);
     const [small] = await addAttachments(t.id, [{ name: 'a.jpg', type: 'image/jpeg', data: bytes(1) }]);
@@ -328,7 +379,7 @@ describe('attachment sync', () => {
   });
 
   it('says when the cloud refuses, and does not mark anything as sent', async () => {
-    const list = await createList('Shopping', null, null, 'cloud');
+    const list = await myCloudList('Shopping');
     const t = await createTask({ listId: list.id, title: 'x' });
     await addAttachments(t.id, [{ name: 'a.jpg', type: 'image/jpeg', data: bytes(1) }]);
     cloud.refuse = 'permission-denied';

@@ -8,6 +8,8 @@ export interface TaskEdit {
   keys?: string[];
   /** Its subtasks or attachments were changed. */
   part?: 'subtasks' | 'attachments';
+  /** Subtasks or attachments added here (by id). */
+  added?: string[];
 }
 
 type Listener = (e: TaskEdit) => void;

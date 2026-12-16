@@ -275,7 +275,7 @@ export { setCurrentAccount } from './account';
 export async function createTask(input: NewTaskInput): Promise<Task> {
   await assertEditable(input.listId);
   const task = await createTaskUnchecked(input);
-  if (input.parentId) emitTaskEdit({ taskId: input.parentId, part: 'subtasks' });
+  if (input.parentId) emitTaskEdit({ taskId: input.parentId, part: 'subtasks', added: [task.id] });
   return task;
 }
 
