@@ -180,7 +180,8 @@ function CloudNote({ list, attachments }: { list: List; attachments: Attachment[
   if (status.refused) {
     return (
       <span className="muted small" role="status">
-        The cloud refused attachments, so they can't be shared or brought here yet. Publish the latest security rules in Firebase (Firestore Database → Rules).
+        The cloud refused attachments, so they can't be shared or brought here yet. If you just published the security rules, this clears by
+        itself within a few minutes (or reload the page). Otherwise publish the latest rules in Firebase (Firestore Database → Rules).
       </span>
     );
   }

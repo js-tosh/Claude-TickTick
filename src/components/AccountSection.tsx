@@ -70,7 +70,9 @@ export function AccountSection() {
       {files.on && (
         <p className={files.refused ? 'auth-error' : 'muted'} role={files.refused ? 'alert' : undefined}>
           {files.refused
-            ? 'Attachments: the cloud refused them, so they are not shared. Publish the latest security rules in Firebase (Firestore Database → Rules).'
+            ? files.refusedWhat === 'read'
+              ? 'Attachments: the cloud refused to send them here. If you just published the security rules, this clears by itself within a few minutes (or reload). Otherwise publish the latest rules in Firebase (Firestore Database → Rules).'
+              : 'Attachments: the cloud refused to save one from here. If you just published the security rules, this clears by itself within a few minutes. Otherwise publish the latest rules in Firebase (Firestore Database → Rules).'
             : files.pending
               ? `Attachments: sending ${files.pending}…`
               : 'Attachments: up to date.'}

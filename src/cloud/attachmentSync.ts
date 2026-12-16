@@ -116,13 +116,15 @@ export interface AttachmentSyncStatus {
   on: boolean;
   /** The cloud refused attachments: the security rules that allow them are not published yet. */
   refused: boolean;
+  /** What was refused: reading them (this device can't get them) or saving one from here. */
+  refusedWhat: 'read' | 'save' | null;
   /** Attachments here the cloud has not confirmed yet. */
   pending: number;
   /** Attachments that could not be sent because they are too big. */
   tooBig: string[];
 }
 
-const OFF: AttachmentSyncStatus = { on: false, refused: false, pending: 0, tooBig: [] };
+const OFF: AttachmentSyncStatus = { on: false, refused: false, refusedWhat: null, pending: 0, tooBig: [] };
 export const attachmentSyncStatus = createStore<AttachmentSyncStatus>(OFF);
 
 export function useAttachmentSyncStatus(): AttachmentSyncStatus {
@@ -171,8 +173,11 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
   let timer: ReturnType<typeof setTimeout> | undefined;
   let relisten: ReturnType<typeof setTimeout> | undefined;
   let blockedUntil = 0;
-  let refused = false;
-  let listenDelay = 30_000;
+  /** The cloud refused our query (reading), or our last save or removal (saving). Each clears when that works again. */
+  let readRefused = false;
+  let saveRefused = false;
+  const FIRST_RETRY = 15_000;
+  let listenDelay = FIRST_RETRY;
   /** Bumped each time we start listening again, so answers from a stopped listener are ignored. */
   let listenGen = 0;
 
@@ -188,7 +193,13 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
 
   const publish = () => {
     if (stopped) return;
-    attachmentSyncStatus.set({ on: true, refused, pending: inFlight.size, tooBig: [...tooBig] });
+    attachmentSyncStatus.set({
+      on: true,
+      refused: readRefused || saveRefused,
+      refusedWhat: readRefused ? 'read' : saveRefused ? 'save' : null,
+      pending: inFlight.size,
+      tooBig: [...tooBig],
+    });
   };
 
   const schedule = (delay = 400) => {
@@ -335,7 +346,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
   }
 
   function refusedNow(e: unknown) {
-    if (isRefusal(e)) refused = true;
+    if (isRefusal(e)) saveRefused = true;
     blockedUntil = Date.now() + 30_000; // do not hammer a refusal; try again shortly
     schedule(31_000);
   }
@@ -379,7 +390,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
           await remote.save(meta, parts, R?.parts ?? 0);
           if (stopped) return;
           await db.syncShadow.put({ key, at: row.updatedAt });
-          refused = false;
+          saveRefused = false;
         } catch (e) {
           refusedNow(e);
         } finally {
@@ -398,6 +409,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
         if (stopped) return;
         try {
           await remote.remove(id, parts);
+          saveRefused = false;
           if (!stopped) await db.syncShadow.delete(key);
         } catch (e) {
           refusedNow(e);
@@ -448,8 +460,9 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
           answers.set(source, new Map(metas.map((m) => [m.id, m])));
           if (isTrusted) trusted.add(source);
           if (source === 'own') {
-            listenDelay = 30_000;
-            if (isTrusted && refused && Date.now() >= blockedUntil) refused = false;
+            // The cloud answered our query: reading is allowed (again).
+            listenDelay = FIRST_RETRY;
+            readRefused = false;
           }
           publish();
           schedule(100);
@@ -464,8 +477,9 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
             schedule(100);
             return;
           }
-          // Our own query stopped: start again later (the rules may be published in the meantime).
-          if (isRefusal(e)) refused = true;
+          // Our own query stopped: start again soon (the rules may be published in the meantime; Firebase
+          // can take a few minutes to apply new rules).
+          if (isRefusal(e)) readRefused = true;
           publish();
           listenGen++;
           watch?.stop();
@@ -474,7 +488,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
           trusted.clear();
           clearTimeout(relisten);
           relisten = setTimeout(listen, listenDelay);
-          listenDelay = Math.min(listenDelay * 2, 10 * 60_000);
+          listenDelay = Math.min(listenDelay * 2, 2 * 60_000);
         },
       })
       .then((w) => {
@@ -494,6 +508,20 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
 
   listen();
 
+  // Coming back to the app (or the browser tab) while refused: ask again now rather than wait.
+  const onVisible = () => {
+    if (stopped || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (readRefused && watch === null) {
+      clearTimeout(relisten);
+      listen();
+    }
+    if (saveRefused) {
+      blockedUntil = 0;
+      schedule(200);
+    }
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+
   // This phone's own changes: attachments added, changed or removed, tasks arriving or moving, lists moving.
   const watching = liveQuery(() =>
     Promise.all([db.attachments.orderBy('[taskId+updatedAt+size]').keys(), db.tasks.toCollection().primaryKeys(), db.lists.toArray()]),
@@ -508,6 +536,7 @@ export function startAttachmentEngine(remote: AttachmentRemote, uid: string): At
       clearTimeout(relisten);
       watching.unsubscribe();
       watch?.stop();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
       attachmentSyncStatus.set(OFF);
     },
 
