@@ -2,12 +2,14 @@ import { format } from 'date-fns';
 import { pendingChanges, signOutAndClear, useAuth, useSyncStatus } from '../cloud';
 import { VerifyNotice } from './InvitationsCard';
 import { useUI } from '../state/ui';
+import { useAttachmentSyncStatus } from '../cloud/attachmentSync';
 
 /** Settings → Cloud account: who is signed in and whether everything is saved. */
 export function AccountSection() {
   const { openDialog, showToast } = useUI();
   const auth = useAuth();
   const sync = useSyncStatus();
+  const files = useAttachmentSyncStatus();
 
   if (auth.status === 'checking') {
     return <p className="muted">Checking your sign-in…</p>;
@@ -65,6 +67,15 @@ export function AccountSection() {
       <p className={sync.phase === 'error' ? 'auth-error' : 'muted'} role={sync.phase === 'error' ? 'alert' : undefined}>
         {line}
       </p>
+      {files.on && (
+        <p className={files.refused ? 'auth-error' : 'muted'} role={files.refused ? 'alert' : undefined}>
+          {files.refused
+            ? 'Attachments: the cloud refused them, so they are not shared. Publish the latest security rules in Firebase (Firestore Database → Rules).'
+            : files.pending
+              ? `Attachments: sending ${files.pending}…`
+              : 'Attachments: up to date.'}
+        </p>
+      )}
       <VerifyNotice />
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => void signOut()}>

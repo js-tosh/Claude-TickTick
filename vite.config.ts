@@ -1,6 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
+
+/** Which build this is (shown in Settings → About), so you can tell an old copy from a new one. */
+function buildId(): string {
+  let sha = process.env.GITHUB_SHA ?? '';
+  if (!sha) {
+    try {
+      sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      sha = 'dev';
+    }
+  }
+  return `${new Date().toISOString().slice(0, 10)} · ${sha.slice(0, 7)}`;
+}
 
 // BASE_PATH lets the same build be served from a sub-path
 // (e.g. GitHub Pages at /Claude-TickTick/). Defaults to the site root.
@@ -8,6 +22,9 @@ const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
+  define: {
+    __APP_BUILD__: JSON.stringify(buildId()),
+  },
   plugins: [
     react(),
     VitePWA({

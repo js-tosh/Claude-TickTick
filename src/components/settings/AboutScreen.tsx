@@ -18,6 +18,13 @@ export function AboutScreen() {
         </p>
       </div>
       <div className="settings-group">
+        <h3>Version</h3>
+        <p className="muted small">
+          {__APP_BUILD__}. The phone app and the website show the same code here when they are up to date. If the website shows an older one,
+          close every tab of it and open it again.
+        </p>
+      </div>
+      <div className="settings-group">
         <h3>Won't do</h3>
         <p className="muted small">
           For a task you decide not to do. Open it and tap the crossed box, or long-press tasks and choose Won't do. It leaves your lists and stops

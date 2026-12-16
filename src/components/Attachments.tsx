@@ -156,7 +156,10 @@ function AttachmentTile({ att, readOnly }: { att: Attachment; readOnly?: boolean
 /** The Attachments section of the task editor: thumbnails, then the buttons to add more. */
 export function AttachmentsField({ taskId, list, readOnly }: { taskId: string; list: List | undefined; readOnly: boolean }) {
   const attachments = useAttachments(taskId) ?? [];
-  if (readOnly && !attachments.length) return null;
+  const sync = useAttachmentSyncStatus();
+  const cloud = !!list && locationOf(list) !== 'local';
+  // Nothing to show, unless the cloud is refusing attachments: then say so even here, where they can't arrive.
+  if (readOnly && !attachments.length && !(cloud && sync.refused)) return null;
   return (
     <div className="field attachments-field">
       <span className="field-label">
@@ -164,7 +167,7 @@ export function AttachmentsField({ taskId, list, readOnly }: { taskId: string; l
       </span>
       <AttachmentGrid attachments={attachments} readOnly={readOnly} />
       {!readOnly && <AttachButtons taskId={taskId} />}
-      {list && attachments.length > 0 && <CloudNote list={list} attachments={attachments} />}
+      {list && cloud && <CloudNote list={list} attachments={attachments} />}
     </div>
   );
 }
@@ -177,7 +180,7 @@ function CloudNote({ list, attachments }: { list: List; attachments: Attachment[
   if (status.refused) {
     return (
       <span className="muted small" role="status">
-        The cloud refused these attachments, so the others in this list can't see them yet. Publish the latest security rules in Firebase (Firestore Database → Rules).
+        The cloud refused attachments, so they can't be shared or brought here yet. Publish the latest security rules in Firebase (Firestore Database → Rules).
       </span>
     );
   }
@@ -189,7 +192,7 @@ function CloudNote({ list, attachments }: { list: List; attachments: Attachment[
       </span>
     );
   }
-  return sharedWith(list) > 0 ? <span className="muted small">Everyone in this list sees these attachments.</span> : null;
+  return sharedWith(list) > 0 && attachments.length > 0 ? <span className="muted small">Everyone in this list sees these attachments.</span> : null;
 }
 
 /** Full-size view of one attachment, with Open in another app, Share and Remove. */
