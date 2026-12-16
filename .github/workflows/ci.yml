@@ -29,9 +29,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # firebase-tools needs Java 25 or newer for the emulator.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - run: npm ci
       - run: npx --yes firebase-tools@latest emulators:exec --only firestore --project rules-check "npm run test:rules"
