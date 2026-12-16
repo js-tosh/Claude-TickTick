@@ -1334,6 +1334,46 @@ input.subtask-title:focus {
   }
 }
 
+/* "More options" in the task editor: the less used fields, folded away */
+.more-options {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.more-options-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 2px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+.more-options-chevron {
+  display: inline-flex;
+  color: var(--nav-icon, var(--text-muted));
+  transition: transform 0.15s;
+}
+.more-options.open .more-options-chevron {
+  transform: rotate(90deg);
+}
+.more-options-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 500;
+  font-size: 13px;
+  text-align: right;
+}
+.more-options-body > .field-grid:first-child {
+  margin-top: 0;
+}
+
 /* "Save your changes?" when leaving the task editor */
 .save-prompt-backdrop {
   position: fixed;

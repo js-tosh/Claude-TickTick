@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
@@ -20,7 +20,7 @@ import { useAuth } from '../cloud';
 import { assignable, firstName, nameOn } from '../lib/people';
 import { discardChanges, takeSnapshot, trackEdits, unsavedChanges, type Snapshot, type Touched } from '../db/editSession';
 import { SettleContext, useSettleOnLeave, type Settle } from './editSession';
-import { ArrowLeftIcon, BellIcon, CalendarIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, UserIcon, WontDoIcon } from './Icons';
+import { ArrowLeftIcon, BellIcon, CalendarIcon, ChevronIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, UserIcon, WontDoIcon } from './Icons';
 
 interface Props {
   taskId: string;
@@ -166,84 +166,24 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
           <TitleEditor key={task.id} task={task} />
         </div>
 
-        {note && (
+        {/* What you use most comes first: when, the notes, the steps, the files. */}
+        {!note && (
+          <div className="field-grid">
+            <DueEditor task={task} />
+            <ReminderEditor task={task} />
+          </div>
+        )}
+
+        {note ? (
           <div className="field note-body">
             <NotesEditor key={task.id} task={task} placeholder="Write anything: plans, ideas, what you liked…" minHeight={220} />
           </div>
-        )}
-        {note && <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />}
-
-        <div className="field-grid">
-          <DueEditor task={task} />
-          <ReminderEditor task={task} />
-
-          <label className="field">
-            <span className="field-label">
-              <FlagIcon size={16} /> Priority
-            </span>
-            <select value={task.priority} onChange={(e) => updateTask(task.id, { priority: Number(e.target.value) as Priority })}>
-              {PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY_LABELS[p]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <AssigneeField task={task} list={list} />
-
-          {task.parentId === null && !note && (
-            <label className="field">
-              <span className="field-label">
-                <RepeatIcon size={16} /> Repeat
-              </span>
-              <select
-                value={task.repeat}
-                disabled={!task.dueDate}
-                title={task.dueDate ? undefined : 'Set a due date first'}
-                onChange={(e) => updateTask(task.id, { repeat: e.target.value as Repeat })}
-              >
-                {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
-                  <option key={r} value={r}>
-                    {REPEAT_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {task.parentId === null && (
-            <label className="field">
-              <span className="field-label">
-                {note ? <NoteIcon size={16} /> : <MoveIcon size={16} />} Type
-              </span>
-              <select value={task.kind ?? 'task'} onChange={(e) => updateTask(task.id, { kind: e.target.value as ItemKind })}>
-                {ITEM_KINDS.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        {task.parentId === null && <PlaceEditor key={task.id} task={task} lists={lists} folders={folders} />}
-
-        <div className="field">
-          <span className="field-label">
-            <TagIcon size={16} /> Tags
-          </span>
-          <TagEditor key={task.id} task={task} />
-        </div>
-
-        {!note && (
+        ) : (
           <div className="field">
             <span className="field-label">Notes</span>
             <NotesEditor key={task.id} task={task} />
           </div>
         )}
-        {!note && <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />}
 
         {task.parentId === null && !note && (
           <div className="field">
@@ -258,6 +198,74 @@ export function TaskDetail({ taskId, lists, folders }: Props) {
             <SubtaskEditor task={task} subtasks={subtasks} />
           </div>
         )}
+
+        <AttachmentsField taskId={task.id} list={list} readOnly={readOnly} />
+
+        <MoreOptions task={task} list={list}>
+          <div className="field-grid">
+            {note && <DueEditor task={task} />}
+            {note && <ReminderEditor task={task} />}
+
+            <label className="field">
+              <span className="field-label">
+                <FlagIcon size={16} /> Priority
+              </span>
+              <select value={task.priority} onChange={(e) => updateTask(task.id, { priority: Number(e.target.value) as Priority })}>
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <AssigneeField task={task} list={list} />
+
+            {task.parentId === null && !note && (
+              <label className="field">
+                <span className="field-label">
+                  <RepeatIcon size={16} /> Repeat
+                </span>
+                <select
+                  value={task.repeat}
+                  disabled={!task.dueDate}
+                  title={task.dueDate ? undefined : 'Set a due date first'}
+                  onChange={(e) => updateTask(task.id, { repeat: e.target.value as Repeat })}
+                >
+                  {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
+                    <option key={r} value={r}>
+                      {REPEAT_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {task.parentId === null && (
+              <label className="field">
+                <span className="field-label">
+                  {note ? <NoteIcon size={16} /> : <MoveIcon size={16} />} Type
+                </span>
+                <select value={task.kind ?? 'task'} onChange={(e) => updateTask(task.id, { kind: e.target.value as ItemKind })}>
+                  {ITEM_KINDS.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          {task.parentId === null && <PlaceEditor key={task.id} task={task} lists={lists} folders={folders} />}
+
+          <div className="field">
+            <span className="field-label">
+              <TagIcon size={16} /> Tags
+            </span>
+            <TagEditor key={task.id} task={task} />
+          </div>
+        </MoreOptions>
 
         <TaskFooter task={task} list={list} />
         </fieldset>
@@ -390,6 +398,56 @@ function TaskFooter({ task, list }: { task: Task; list: List | undefined }) {
 }
 
 // ---------------------------------------------------------------------------
+
+const MORE_KEY = 'tt.moreOptions';
+function readMoreOpen(): boolean {
+  try {
+    return localStorage.getItem(MORE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * "More options": priority, who it's assigned to, repeat, type, where it lives and tags,
+ * folded away under one row that says what is set. Open or closed is remembered.
+ */
+function MoreOptions({ task, list, children }: { task: Task; list: List | undefined; children: ReactNode }) {
+  const [open, setOpen] = useState(readMoreOpen);
+  const user = useAuth().user;
+  const toggle = () => {
+    setOpen((o) => {
+      try {
+        localStorage.setItem(MORE_KEY, o ? '0' : '1');
+      } catch {
+        /* not remembered */
+      }
+      return !o;
+    });
+  };
+  const me = user ? { uid: user.uid, name: user.name, email: user.email } : null;
+  const bits: string[] = [];
+  if (task.priority > 0) bits.push(PRIORITY_LABELS[task.priority]);
+  if (task.assigneeId) bits.push(`@${task.assigneeId === me?.uid ? 'Me' : firstName(nameOn(list, task.assigneeId, me) ?? 'someone')}`);
+  if (task.repeat !== 'none' && !isNote(task)) bits.push(REPEAT_LABELS[task.repeat]);
+  if (isNote(task) && task.dueDate) bits.push('Has a date');
+  bits.push(...task.tags.map((t) => `#${t}`));
+  return (
+    <div className={`more-options${open ? ' open' : ''}`}>
+      <button type="button" className="more-options-toggle" aria-expanded={open} onClick={toggle}>
+        <span className="more-options-chevron" aria-hidden="true">
+          <ChevronIcon size={14} />
+        </span>
+        <span className="more-options-title">More options</span>
+        {!open && bits.length > 0 && <span className="more-options-summary">{bits.join(' · ')}</span>}
+      </button>
+      {/* Kept in place while closed, so text being typed there is not lost. */}
+      <div className="more-options-body" hidden={!open}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Who should do it, in a list shared with others. The person chosen gets a
