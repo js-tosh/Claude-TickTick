@@ -259,6 +259,9 @@
   --fab-bg: var(--pl-fab-bg);
   --fab-fg: var(--pl-fab-fg);
   --fab-shadow: var(--pl-fab-shadow);
+  --page-paint: var(--pl-page-paint);
+  --sidebar-paint: var(--pl-sidebar-paint);
+  --nav-icon: var(--pl-nav-icon);
   --ring-empty: var(--pl-ring-empty);
   --ring-empty-fill: var(--pl-ring-empty-fill);
   --decor: var(--pl-decor, none);
@@ -281,6 +284,9 @@
     --fab-bg: var(--pd-fab-bg);
     --fab-fg: var(--pd-fab-fg);
     --fab-shadow: var(--pd-fab-shadow);
+    --page-paint: var(--pd-page-paint);
+    --sidebar-paint: var(--pd-sidebar-paint);
+    --nav-icon: var(--pd-nav-icon);
     --ring-empty: var(--pd-ring-empty);
     --ring-empty-fill: var(--pd-ring-empty-fill);
     --decor: var(--pd-decor, none);
@@ -303,11 +309,27 @@
   --fab-bg: var(--pd-fab-bg);
   --fab-fg: var(--pd-fab-fg);
   --fab-shadow: var(--pd-fab-shadow);
+  --page-paint: var(--pd-page-paint);
+  --sidebar-paint: var(--pd-sidebar-paint);
+  --nav-icon: var(--pd-nav-icon);
   --ring-empty: var(--pd-ring-empty);
   --ring-empty-fill: var(--pd-ring-empty-fill);
   --decor: var(--pd-decor, none);
   --band: var(--pd-band, none);
 }
+/* Made palettes: the colour on the things you tap, and a wash of it on the page and side panel. */
+:root[data-made] body {
+  background: var(--page-paint);
+}
+:root[data-made] .sidebar {
+  background: var(--sidebar-paint);
+}
+:root[data-made] {
+  --tab-icon: var(--nav-icon);
+  --tab-tile: var(--accent);
+  --tab-tile-fg: var(--accent-text);
+}
+
 /* Themed palettes: a small drawing in the top-right corner of the list. */
 :root[data-decor] .main {
   background-image: var(--decor), var(--band);
@@ -484,7 +506,7 @@ select {
   width: 34px;
   height: 34px;
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  color: var(--nav-icon, var(--text-muted));
   flex: none;
 }
 .icon-btn:hover {
@@ -638,7 +660,7 @@ select {
   justify-content: center;
   width: 20px;
   height: 20px;
-  color: var(--text-muted);
+  color: var(--nav-icon, var(--text-muted));
   flex: none;
 }
 .nav-icon.chevron {
@@ -1634,13 +1656,27 @@ input.subtask-title:focus {
   justify-content: center;
   gap: 3px;
   height: var(--tabbar-h);
-  color: var(--text-faint);
+  color: var(--tab-icon, var(--text-faint));
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.01em;
   -webkit-tap-highlight-color: transparent;
 }
 .tab.active {
+  color: var(--accent);
+}
+.tab-icon {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+}
+/* Made palettes put the current tab's icon on a tile of the accent. */
+.tab.active .tab-icon {
+  background: var(--tab-tile, transparent);
+  color: var(--tab-tile-fg, inherit);
+}
+/* The lists that are always there (Today, Inbox, …) wear the accent. */
+.nav-icon.smart {
   color: var(--accent);
 }
 .tab.live .tab-label {

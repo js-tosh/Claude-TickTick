@@ -51,7 +51,7 @@ function NavItem({ v, icon, label, count }: { v: View; icon: ReactNode; label: s
   const active = sameView(view, v);
   return (
     <button type="button" className={`nav-item${active ? ' active' : ''}`} onClick={() => setView(v)} aria-current={active ? 'page' : undefined}>
-      <span className="nav-icon">{icon}</span>
+      <span className="nav-icon smart">{icon}</span>
       <span className="nav-label">{label}</span>
       {count !== undefined && count > 0 && <span className="nav-count">{count}</span>}
     </button>

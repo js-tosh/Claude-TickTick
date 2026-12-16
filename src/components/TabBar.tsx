@@ -30,7 +30,9 @@ export function TabBar() {
             aria-label={live ? `Focus, ${phase.kind} running` : label}
             onClick={() => setTab(id)}
           >
-            <Icon size={22} />
+            <span className="tab-icon" aria-hidden="true">
+              <Icon size={22} />
+            </span>
             <span className="tab-label">{live ? (timer.awaitingConfirm ? 'Waiting' : formatClock(phaseRemaining(timer, now))) : label}</span>
           </button>
         );

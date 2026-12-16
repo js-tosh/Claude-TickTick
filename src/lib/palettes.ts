@@ -122,15 +122,20 @@ export function paletteVars(def: PaletteDef): { light: Vars; dark: Vars } | null
     accent,
     'accent-soft': rgba(accent, 0.13),
     'accent-text': onColour(accent),
-    bg: mix(tint, white, 0.06),
-    'bg-sidebar': mix(tint, white, 0.13),
+    bg: mix(tint, white, 0.14),
+    'bg-sidebar': mix(tint, white, 0.24),
     'bg-elev': white,
-    'bg-hover': mix(tint, white, 0.17),
-    'bg-active': mix(accent, white, 0.15),
-    'bg-input': mix(tint, '#f3f4f6', 0.12),
-    'bg-card': mix(tint, white, 0.09),
-    border: mix(tint, '#e5e7eb', 0.2),
-    'border-strong': mix(tint, '#d1d5db', 0.22),
+    'bg-hover': mix(tint, white, 0.3),
+    'bg-active': mix(accent, white, 0.17),
+    'bg-input': mix(tint, '#f3f4f6', 0.2),
+    'bg-card': white,
+    border: mix(tint, '#e5e7eb', 0.3),
+    'border-strong': mix(tint, '#d1d5db', 0.32),
+    // Icons of things you tap: the accent, deepened toward the text so they stay calm.
+    'nav-icon': mix(accent, '#1f2329', 0.7),
+    // The side panel and the page: a soft wash of the colour, stronger at the bottom.
+    'sidebar-paint': `linear-gradient(180deg, ${mix(tint, white, 0.26)}, ${mix(accent, mix(tint, white, 0.3), 0.12)})`,
+    'page-paint': `linear-gradient(180deg, ${mix(tint, white, 0.16)}, ${mix(accent, mix(tint, white, 0.18), 0.07)})`,
     'fab-bg': accent,
     'fab-fg': onColour(accent),
     'fab-shadow': rgba(accent, 0.42),
@@ -138,14 +143,14 @@ export function paletteVars(def: PaletteDef): { light: Vars; dark: Vars } | null
     'ring-empty-fill': mix(tint, '#eceef2', 0.18),
     'theme-color': accent,
   };
-  const base = def.darkBase ?? '#18191c';
+  const base = def.darkBase ?? '#141317';
   const lift = def.darkBase ? 0.05 : 0;
-  const darkSurface = (n: number) => mix(tint, mix('#ffffff', base, n + lift), def.darkBase ? 0.07 : 0.06);
+  const darkSurface = (n: number) => mix(tint, mix('#ffffff', base, n + lift), def.darkBase ? 0.07 : 0.11);
   const dark: Vars = {
     accent: accentDark,
     'accent-soft': rgba(accentDark, 0.18),
     'accent-text': onColour(accentDark),
-    bg: mix(tint, base, def.darkBase ? 0 : 0.05),
+    bg: mix(tint, base, def.darkBase ? 0 : 0.08),
     'bg-sidebar': darkSurface(0.025),
     'bg-elev': darkSurface(0.06),
     'bg-hover': darkSurface(0.09),
@@ -159,7 +164,10 @@ export function paletteVars(def: PaletteDef): { light: Vars; dark: Vars } | null
     'fab-shadow': 'rgba(0, 0, 0, 0.5)',
     'ring-empty': darkSurface(0.2),
     'ring-empty-fill': darkSurface(0.11),
-    'theme-color': mix(tint, base, 0.05),
+    'nav-icon': mix(accentDark, '#e8eaed', 0.75),
+    'sidebar-paint': `linear-gradient(180deg, ${darkSurface(0.03)}, ${mix(accentDark, darkSurface(0.03), 0.08)})`,
+    'page-paint': `linear-gradient(180deg, ${mix(tint, base, def.darkBase ? 0 : 0.08)}, ${mix(accentDark, mix(tint, base, def.darkBase ? 0 : 0.08), def.darkBase ? 0.04 : 0.06)})`,
+    'theme-color': mix(tint, base, def.darkBase ? 0 : 0.08),
   };
   return { light, dark };
 }
