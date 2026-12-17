@@ -216,10 +216,13 @@ export function startEngine(remote: RemoteStore, me: SyncIdentity): Engine {
       delete out.access;
     } else {
       out.access = (item.people as Record<string, Person> | undefined)?.[uid]?.role ?? 'view';
-      // Where it sits in the list of lists, and whether a folder is open, are each person's own choice.
+      // Where it sits in the list of lists, whether a folder is open, and whether it is excluded
+      // from All Items are each person's own choice: the owner's choice doesn't decide mine.
+      delete out.excludeFromAll;
       if (existing) {
         out.sortOrder = existing.sortOrder;
         if ('collapsed' in existing) out.collapsed = existing.collapsed;
+        if (existing.excludeFromAll) out.excludeFromAll = true;
       }
       if (kind === 'lists') {
         out.folderId = folderForSharedList((item.folderId as string | null) ?? null, (existing?.folderId as string | null | undefined) ?? null, foldersHere);

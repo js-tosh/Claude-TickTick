@@ -257,6 +257,17 @@ export function placeAmong(ids: string[], moving: string, targetId: string | nul
   return rest;
 }
 
+/**
+ * "Exclude from All Items" for a folder or list. Mine: synced to my other devices. Someone
+ * else's: only on this phone (it is each person's own choice, and not mine to send).
+ */
+export async function setExcludeFromAll(kind: 'list' | 'folder', id: string, value: boolean): Promise<void> {
+  const table = kind === 'list' ? db.lists : db.folders;
+  const item = await table.get(id);
+  if (!item || !!item.excludeFromAll === value) return;
+  await table.update(id, item.access ? { excludeFromAll: value } : { excludeFromAll: value, updatedAt: now() });
+}
+
 /** Delete several lists and their tasks. The Inbox is skipped. */
 export async function deleteLists(ids: string[]): Promise<void> {
   await db.transaction('rw', db.lists, db.tasks, async () => {
@@ -304,6 +315,8 @@ export interface NewTaskInput {
   assigneeId?: string | null;
   assignedBy?: string | null;
   assignedAt?: number | null;
+  /** "Hide outside the app". */
+  hidden?: boolean;
 }
 
 export { setCurrentAccount } from './account';
@@ -345,6 +358,7 @@ async function createTaskUnchecked(input: NewTaskInput): Promise<Task> {
     reminderTime: input.reminderTime ?? null,
     ...((input.createdBy ?? getCurrentAccount()) ? { createdBy: input.createdBy ?? getCurrentAccount() } : {}),
     ...(input.assigneeId ? { assigneeId: input.assigneeId, assignedBy: input.assignedBy ?? null, assignedAt: input.assignedAt ?? null } : {}),
+    ...(input.hidden ? { hidden: true } : {}),
     sortOrder,
     createdAt: now(),
     ...editStamp(),
@@ -396,6 +410,7 @@ export type TaskPatch = Partial<
     | 'assigneeId'
     | 'assignedBy'
     | 'assignedAt'
+    | 'hidden'
   >
 >;
 
@@ -501,6 +516,7 @@ async function finishTaskUnchecked(id: string, status: 'open' | 'done' | 'wontdo
           assigneeId: task.assigneeId ?? null,
           assignedBy: task.assignedBy ?? null,
           assignedAt: task.assignedAt ?? null,
+          hidden: task.hidden ?? false,
         });
         const subs = await db.tasks.where('parentId').equals(id).toArray();
         for (const s of subs) {

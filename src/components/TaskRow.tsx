@@ -4,7 +4,7 @@ import { completeTask } from '../lib/complete';
 import { useLongPress } from '../lib/useLongPress';
 import { useUI } from '../state/ui';
 import { setTaskWontDo } from '../db/repo';
-import { BellIcon, CheckIcon, ChevronIcon, NoteIcon, PaperclipIcon, RepeatIcon, WontDoIcon } from './Icons';
+import { BellIcon, CheckIcon, ChevronIcon, EyeOffIcon, NoteIcon, PaperclipIcon, RepeatIcon, WontDoIcon } from './Icons';
 import { useHasAttachments } from '../hooks/useAttachments';
 import { useAuth } from '../cloud';
 import { firstName, nameOn } from '../lib/people';
@@ -128,6 +128,11 @@ export function TaskRow({ task, subtasks = [], list, showList, selected, expande
           {assignee && (
             <span className={`meta-chip assignee${assignee === 'Me' ? ' me' : ''}`} title={`Assigned to ${assignee}`}>
               @{firstName(assignee)}
+            </span>
+          )}
+          {task.hidden && (
+            <span className="meta-chip clip" aria-label="Hidden outside the app" title="Hidden outside the app">
+              <EyeOffIcon size={12} />
             </span>
           )}
           {hasAttachments && (

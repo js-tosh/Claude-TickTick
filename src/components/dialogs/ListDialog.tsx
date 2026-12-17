@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { createList, setListLocation, updateList } from '../../db/repo';
+import { createList, setExcludeFromAll, setListLocation, updateList } from '../../db/repo';
+import { ExcludeFromAllField } from '../PrivacyFields';
 import { LIST_COLORS, locationOf, type Folder, type List, type Location } from '../../db/types';
 import { useUI } from '../../state/ui';
 import { LocationField } from '../LocationField';
@@ -22,6 +23,8 @@ export function ListDialog({ list, folders: allFolders, defaultFolderId, locatio
   const [name, setName] = useState(list?.name ?? '');
   const [folderId, setFolderId] = useState<string>(list?.folderId ?? defaultFolderId ?? '');
   const [color, setColor] = useState<string | null>(list?.color ?? null);
+  const [exclude, setExclude] = useState(!!list?.excludeFromAll);
+  const excludedFolder = folders.find((f) => f.id === folderId && f.excludeFromAll);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -31,8 +34,10 @@ export function ListDialog({ list, folders: allFolders, defaultFolderId, locatio
       if (list) {
         await updateList(list.id, { name: name.trim(), folderId: folderId || null, color });
         if (location !== original) await setListLocation(list.id, location, folderId || null);
+        await setExcludeFromAll('list', list.id, exclude);
       } else {
         const created = await createList(name, folderId || null, color, location);
+        if (exclude) await setExcludeFromAll('list', created.id, true);
         setView({ kind: 'list', listId: created.id });
       }
       closeDialog();
@@ -89,6 +94,7 @@ export function ListDialog({ list, folders: allFolders, defaultFolderId, locatio
             ))}
           </select>
         </label>
+        <ExcludeFromAllField what="list" checked={exclude} onChange={setExclude} byFolder={excludedFolder?.name} />
         <div className="field">
           <span className="field-label">Color</span>
           <div className="color-row" role="radiogroup" aria-label="List color">

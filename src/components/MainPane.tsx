@@ -17,6 +17,8 @@ interface Props {
   lists: List[];
   folders: Folder[];
   inbox: List;
+  /** Lists excluded from All Items (lib/privacy.ts). */
+  privateLists?: ReadonlySet<string>;
 }
 
 const SORT_LABELS: Record<SortBy, string> = {
@@ -26,10 +28,10 @@ const SORT_LABELS: Record<SortBy, string> = {
   title: 'Title',
 };
 
-export function MainPane({ tasks, lists, folders, inbox }: Props) {
+export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) {
   const ui = useUI();
   const { view, sortBy, setSortBy, showCompleted, setShowCompleted, openDialog, setSidebarOpen } = ui;
-  const data = useViewData(view, tasks, inbox.id, sortBy);
+  const data = useViewData(view, tasks, inbox.id, sortBy, privateLists);
   const [sheetOpen, setSheetOpen] = useState(false);
   // A widget's + button opens the app straight into quick add.
   useEffect(() => {

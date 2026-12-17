@@ -126,6 +126,19 @@ never leave the phone.
   and come back when you sign in), after sending anything still waiting.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
 
+## Keeping things to their own list
+
+- **Exclude from All Items** (a folder or list: in New/Edit, or its ⋯ menu): its
+  tasks show only inside it, and in a widget set to it. They stay out of All,
+  Today, Next 7 days, Completed, tags, the calendar, the matrix and other
+  widgets. It applies at once to everything already there. On a list someone
+  shared with you, it's your own choice and doesn't change theirs.
+- **Hide outside the app** (a task or note: the quick-add sheet, the new task
+  form, or More options): shown only in its own list in the app, and in no
+  widget. Its reminders still ring. A shared list's people see it hidden too.
+- Search still finds both. Lists and folders excluded show a small crossed-out
+  eye; hidden tasks show one in their row.
+
 ## Arranging lists and folders
 
 In the side panel, press and hold a list or folder, then drag it without lifting

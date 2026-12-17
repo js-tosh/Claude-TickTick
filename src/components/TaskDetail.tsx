@@ -20,6 +20,7 @@ import { useAuth } from '../cloud';
 import { assignable, firstName, nameOn } from '../lib/people';
 import { discardChanges, takeSnapshot, trackEdits, unsavedChanges, type Snapshot, type Touched } from '../db/editSession';
 import { SettleContext, useSettleOnLeave, type Settle } from './editSession';
+import { HideOutsideField } from './PrivacyFields';
 import { ArrowLeftIcon, BellIcon, CalendarIcon, ChevronIcon, CloseIcon, FlagIcon, MoveIcon, NoteIcon, PlusIcon, RepeatIcon, TagIcon, TrashIcon, UserIcon, WontDoIcon } from './Icons';
 
 interface Props {
@@ -341,7 +342,22 @@ function TaskFooter({ task, list }: { task: Task; list: List | undefined }) {
  * What "More options" holds: priority, who it's assigned to, repeat, type, where it lives
  * (unless the form shows that already) and tags. A note's date is here too.
  */
-export function ExtraFields({ task, list, lists, folders, showPlace = true }: { task: Task; list: List | undefined; lists: List[]; folders: Folder[]; showPlace?: boolean }) {
+export function ExtraFields({
+  task,
+  list,
+  lists,
+  folders,
+  showPlace = true,
+  showHide = true,
+}: {
+  task: Task;
+  list: List | undefined;
+  lists: List[];
+  folders: Folder[];
+  showPlace?: boolean;
+  /** "Hide outside the app" (the new task form shows it outside More options). */
+  showHide?: boolean;
+}) {
   const note = isNote(task);
   return (
     <>
@@ -408,6 +424,8 @@ export function ExtraFields({ task, list, lists, folders, showPlace = true }: { 
         </span>
         <TagEditor key={task.id} task={task} />
       </div>
+
+      {showHide && <HideOutsideField checked={!!task.hidden} onChange={(v) => void updateTask(task.id, { hidden: v })} note={note} />}
     </>
   );
 }
@@ -445,6 +463,7 @@ export function MoreOptions({ task, list, children }: { task: Task; list: List |
   if (task.repeat !== 'none' && !isNote(task)) bits.push(REPEAT_LABELS[task.repeat]);
   if (isNote(task) && task.dueDate) bits.push('Has a date');
   bits.push(...task.tags.map((t) => `#${t}`));
+  if (task.hidden) bits.push('Hidden outside the app');
   return (
     <div className={`more-options${open ? ' open' : ''}`}>
       <button type="button" className="more-options-toggle" aria-expanded={open} onClick={toggle}>

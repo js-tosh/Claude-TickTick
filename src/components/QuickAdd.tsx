@@ -13,7 +13,7 @@ interface Props {
   /** Where a new task goes unless the text says "@list". */
   listId: string;
   /** Defaults applied by the current view (e.g. Today sets dueDate). */
-  defaults?: { dueDate?: string | null; tags?: string[]; priority?: Priority };
+  defaults?: { dueDate?: string | null; tags?: string[]; priority?: Priority; hidden?: boolean };
   placeholder?: string;
   /** Add a task (default) or a note. */
   kind?: ItemKind;
@@ -67,6 +67,7 @@ export function QuickAdd({ listId, defaults, placeholder, kind = 'task', autoFoc
         reminderMinutes: dueDate && parsed.dueTime ? 0 : null,
         priority: parsed.priority ?? defaults?.priority ?? DEFAULT_PRIORITY,
         tags: [...(defaults?.tags ?? []), ...parsed.tags],
+        ...(defaults?.hidden ? { hidden: true } : {}),
       });
       if (dueDate && parsed.dueTime && isNative) void notificationPermission(true);
       if (target !== listId && !open) {

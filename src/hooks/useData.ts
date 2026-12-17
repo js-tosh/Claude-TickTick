@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { showsOutside } from '../lib/privacy';
 import { useMemo } from 'react';
 import { startOfDay } from 'date-fns';
 import { db } from '../db/db';
@@ -60,24 +61,28 @@ export interface Counts {
   perList: Map<string, number>;
 }
 
-export function useCounts(tasks: Task[] | undefined, inboxId: string | undefined): Counts {
+export function useCounts(tasks: Task[] | undefined, inboxId: string | undefined, privateLists: ReadonlySet<string> = NONE): Counts {
   const today = useToday();
   return useMemo(() => {
     const weekEnd = addDaysKey(today, 6);
     const counts: Counts = { inbox: 0, today: 0, week: 0, all: 0, perList: new Map() };
     for (const t of tasks ?? []) {
       if (t.status !== 'open' || t.parentId || t.kind === 'note') continue;
-      counts.all++;
+      // A list counts everything in it; the views across lists only what may show outside.
       counts.perList.set(t.listId, (counts.perList.get(t.listId) ?? 0) + 1);
-      if (t.listId === inboxId) counts.inbox++;
+      if (t.listId === inboxId && !t.hidden) counts.inbox++;
+      if (!showsOutside(t, privateLists)) continue;
+      counts.all++;
       if (t.dueDate) {
         if (t.dueDate <= today) counts.today++;
         if (t.dueDate <= weekEnd) counts.week++;
       }
     }
     return counts;
-  }, [tasks, inboxId, today]);
+  }, [tasks, inboxId, today, privateLists]);
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 export interface Section {
   key: string;
@@ -136,13 +141,18 @@ function cmpDue(a: Task, b: Task): number {
  */
 export function computeView(
   view: View,
-  tasks: Task[],
+  allTasks: Task[],
   inboxId: string | undefined,
   sortBy: SortBy,
   now: Date = new Date(),
+  privateLists: ReadonlySet<string> = NONE,
 ): ViewData {
   const today = todayKey(now);
   const weekEnd = addDaysKey(today, 6);
+  // A list (and the Inbox) shows everything in it, and search finds everything; the other views
+  // leave out hidden tasks and the tasks of lists excluded from All Items (lib/privacy.ts).
+  const own = view.kind === 'list' || view.kind === 'inbox' || view.kind === 'search';
+  const tasks = own ? allTasks : allTasks.filter((t) => showsOutside(t, privateLists));
   const top = tasks.filter((t) => t.parentId === null);
   const open = top.filter((t) => t.status === 'open');
   const done = top.filter((t) => t.status === 'done');
@@ -233,11 +243,17 @@ export function computeView(
   }
 }
 
-export function useViewData(view: View, tasks: Task[] | undefined, inboxId: string | undefined, sortBy: SortBy): ViewData | undefined {
+export function useViewData(
+  view: View,
+  tasks: Task[] | undefined,
+  inboxId: string | undefined,
+  sortBy: SortBy,
+  privateLists: ReadonlySet<string> = NONE,
+): ViewData | undefined {
   const today = useToday(); // recompute Today / Next 7 Days when the date rolls over
   return useMemo(
-    () => (tasks ? computeView(view, tasks, inboxId, sortBy, new Date()) : undefined),
+    () => (tasks ? computeView(view, tasks, inboxId, sortBy, new Date(), privateLists) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tasks, inboxId, sortBy, today],
+    [view, tasks, inboxId, sortBy, today, privateLists],
   );
 }

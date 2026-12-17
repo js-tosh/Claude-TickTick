@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { privateListIds, showsOutside } from './lib/privacy';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { db } from './db/db';
@@ -97,8 +98,11 @@ export default function App() {
   useLaunchActions(setTab, selectTask);
   useWidgetSync(tasks, lists, folders);
   useSystemBarStyle(theme);
+  // Lists excluded from All Items, and what may show outside its own list (lib/privacy.ts).
+  const privateLists = useMemo(() => privateListIds(lists ?? [], folders ?? []), [lists, folders]);
+  const outside = useMemo(() => tasks?.filter((t) => showsOutside(t, privateLists)), [tasks, privateLists]);
 
-  if (!folders || !lists || !inbox || !tasks) {
+  if (!folders || !lists || !inbox || !tasks || !outside) {
     return <div className="boot">Loading…</div>;
   }
 
@@ -106,9 +110,9 @@ export default function App() {
     <div className={`shell${keyboardOpen ? ' kb-open' : ''}${selection ? ' selecting' : ''}`}>
       <TabBar />
       <div className="tab-panel">
-        {tab === 'tasks' && <TasksTab folders={folders} lists={lists} inbox={inbox} tasks={tasks} />}
-        {tab === 'calendar' && <CalendarTab tasks={tasks} lists={lists} folders={folders} inbox={inbox} />}
-        {tab === 'matrix' && <MatrixTab tasks={tasks} lists={lists} folders={folders} inbox={inbox} />}
+        {tab === 'tasks' && <TasksTab folders={folders} lists={lists} inbox={inbox} tasks={tasks} privateLists={privateLists} />}
+        {tab === 'calendar' && <CalendarTab tasks={outside} lists={lists} folders={folders} inbox={inbox} />}
+        {tab === 'matrix' && <MatrixTab tasks={outside} lists={lists} folders={folders} inbox={inbox} />}
         {tab === 'focus' && <FocusTab />}
         {tab === 'habits' && <HabitsTab />}
       </div>
@@ -127,14 +131,14 @@ export default function App() {
   );
 }
 
-function TasksTab({ folders, lists, inbox, tasks }: { folders: Folder[]; lists: List[]; inbox: List; tasks: Task[] }) {
+function TasksTab({ folders, lists, inbox, tasks, privateLists }: { folders: Folder[]; lists: List[]; inbox: List; tasks: Task[]; privateLists: ReadonlySet<string> }) {
   const tags = useTags(tasks);
-  const counts = useCounts(tasks, inbox.id);
+  const counts = useCounts(tasks, inbox.id, privateLists);
   const { selectedTaskId } = useUI();
   return (
     <div className={`app${selectedTaskId ? ' has-detail' : ''}`}>
       <Sidebar folders={folders} lists={lists} tags={tags} counts={counts} />
-      <MainPane tasks={tasks} lists={lists} folders={folders} inbox={inbox} />
+      <MainPane tasks={tasks} lists={lists} folders={folders} inbox={inbox} privateLists={privateLists} />
       {selectedTaskId && <TaskDetail key={selectedTaskId} taskId={selectedTaskId} lists={lists} folders={folders} />}
     </div>
   );

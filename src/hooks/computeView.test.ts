@@ -120,3 +120,29 @@ describe('sortTasks', () => {
     expect(ids(sortTasks(open, 'title'))[0]).toBe('nodate');
   });
 });
+
+describe('computeView: keeping things to their own list', () => {
+  const ts: Task[] = [
+    task({ id: 'plain', listId: 'work', dueDate: '2026-09-16' }),
+    task({ id: 'secret', listId: 'work', dueDate: '2026-09-16', hidden: true }),
+    task({ id: 'private', listId: 'diary', dueDate: '2026-09-16', tags: ['home'] }),
+    task({ id: 'privateDone', listId: 'diary', status: 'done', completedAt: NOW.getTime() - 1000 }),
+  ];
+  const priv = new Set(['diary']);
+  const shown = (v: Parameters<typeof computeView>[0]) => {
+    const d = computeView(v, ts, INBOX, 'manual', NOW, priv);
+    return [...d.sections.flatMap((s) => ids(s.tasks)), ...ids(d.completed)];
+  };
+  it('All, Today, Next 7 days, Completed and tags leave out hidden tasks and excluded lists', () => {
+    expect(shown({ kind: 'all' })).toEqual(['plain']);
+    expect(shown({ kind: 'today' })).toEqual(['plain']);
+    expect(shown({ kind: 'week' })).toEqual(['plain']);
+    expect(shown({ kind: 'completed' })).toEqual([]);
+    expect(shown({ kind: 'tag', tag: 'home' })).toEqual([]);
+  });
+  it('their own list shows everything, and search still finds them', () => {
+    expect(shown({ kind: 'list', listId: 'work' })).toEqual(['plain', 'secret']);
+    expect(shown({ kind: 'list', listId: 'diary' })).toEqual(['private', 'privateDone']);
+    expect(shown({ kind: 'search', query: 'task' }).sort()).toEqual(['plain', 'private', 'privateDone', 'secret']);
+  });
+});

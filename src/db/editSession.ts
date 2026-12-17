@@ -42,6 +42,7 @@ const FIELDS = [
   'assigneeId',
   'assignedBy',
   'assignedAt',
+  'hidden',
 ] as const satisfies readonly (keyof TaskPatch)[];
 type Field = (typeof FIELDS)[number];
 

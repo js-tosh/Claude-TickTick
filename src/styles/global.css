@@ -1334,6 +1334,23 @@ input.subtask-title:focus {
   }
 }
 
+/* Kept to their own list (lib/privacy.ts) */
+.excluded-mark {
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: -1px;
+  color: var(--text-faint);
+}
+.privacy-field {
+  margin-top: 10px;
+}
+.sheet-privacy {
+  padding: 2px 4px 0;
+}
+.sheet-privacy .privacy-field {
+  margin-top: 4px;
+}
+
 /* Side panel: hold and drag a list or folder to move it */
 .nav-row.dragging {
   opacity: 0.4;

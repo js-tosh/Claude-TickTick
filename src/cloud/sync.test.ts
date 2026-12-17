@@ -295,6 +295,18 @@ describe('cloud sync: sharing', () => {
     expect(cloud.commits).toEqual([]); // nothing of theirs is written back
   });
 
+  it('"Exclude from All Items" on a list shared with me is my own choice: the owner’s doesn’t decide it, and mine is kept', async () => {
+    cloud.remoteSet('lists', theirList('edit', { excludeFromAll: true }));
+    start();
+    await until(async () => !!(await db.lists.get('SL')), 'the shared list');
+    expect((await db.lists.get('SL'))?.excludeFromAll).toBeFalsy();
+    await db.lists.update('SL', { excludeFromAll: true }); // as setExcludeFromAll does for someone else's list
+    cloud.remoteSet('lists', theirList('edit', { name: 'Flat (renamed)', updatedAt: 20, excludeFromAll: false }));
+    await until(async () => (await db.lists.get('SL'))?.name === 'Flat (renamed)', 'the owner’s rename');
+    expect((await db.lists.get('SL'))?.excludeFromAll).toBe(true);
+    expect(cloud.commits.filter((c) => c.kind === 'lists')).toEqual([]);
+  });
+
   it('with the edit role, my changes to its tasks are sent, still owned by the list’s owner', async () => {
     cloud.remoteSet('lists', theirList('edit'));
     cloud.remoteSet('tasks', theirTask('ST1'));

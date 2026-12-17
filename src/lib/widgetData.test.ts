@@ -184,3 +184,36 @@ describe('buildWidgetData: the Lists widget (grouped by folder and list)', () =>
     expect(shape('tree:today')).toEqual(['# Work › Big', 'b1', '# Work › Org', 'o2']);
   });
 });
+
+describe('buildWidgetData: things kept to their own list', () => {
+  const lists = [
+    list({ id: 'inbox', name: 'Inbox', isInbox: true }),
+    list({ id: 'diary', name: 'Diary', excludeFromAll: true }),
+    list({ id: 'work', name: 'Work', folderId: 'priv' }),
+    list({ id: 'home', name: 'Home' }),
+  ];
+  const folders = [folder({ id: 'priv', name: 'Private', excludeFromAll: true })];
+  const tasks = [
+    task({ id: 'h', listId: 'home', dueDate: TODAY }),
+    task({ id: 'hid', listId: 'home', dueDate: TODAY, hidden: true, priority: 5 }),
+    task({ id: 'd', listId: 'diary', dueDate: TODAY, priority: 5 }),
+    task({ id: 'w', listId: 'work', dueDate: TODAY }),
+  ];
+  const data = buildWidgetData({ ...base, tasks, lists, folders });
+  const taskIds = (k: string) => (data.views[k] ?? []).flatMap((r) => ('id' in r ? [r.id] : []));
+  it('no widget view shows a hidden task, nor excluded lists in the views across lists', () => {
+    for (const k of ['all', 'today', 'week', 'tree:all', 'tree:today', 'prio:5', 'prio:0']) {
+      expect(taskIds(k), k).not.toContain('hid');
+      expect(taskIds(k), k).not.toContain('d');
+      expect(taskIds(k), k).not.toContain('w');
+    }
+    expect(taskIds('all')).toEqual(['h']);
+    expect(data.dated.map((t) => t.id)).toEqual(['h']);
+  });
+  it('a widget set to the excluded list or folder shows its tasks (never the hidden one)', () => {
+    expect(taskIds('list:diary')).toEqual(['d']);
+    expect(taskIds('folder:priv')).toEqual(['w']);
+    expect(taskIds('tree:list:diary')).toEqual(['d']);
+    expect(taskIds('list:home')).toEqual(['h']);
+  });
+});

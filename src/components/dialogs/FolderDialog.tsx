@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { createFolder, setFolderLocation, updateFolder } from '../../db/repo';
+import { createFolder, setExcludeFromAll, setFolderLocation, updateFolder } from '../../db/repo';
+import { ExcludeFromAllField } from '../PrivacyFields';
 import { locationOf, type Folder, type Location } from '../../db/types';
 import { useUI } from '../../state/ui';
 import { LocationField } from '../LocationField';
@@ -10,6 +11,7 @@ export function FolderDialog({ folder, location: newLocation = 'local' }: { fold
   const original = folder ? locationOf(folder) : newLocation;
   const [location, setLocation] = useState<Location>(original);
   const [name, setName] = useState(folder?.name ?? '');
+  const [exclude, setExclude] = useState(!!folder?.excludeFromAll);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -19,8 +21,11 @@ export function FolderDialog({ folder, location: newLocation = 'local' }: { fold
       if (folder) {
         await updateFolder(folder.id, { name: name.trim() });
         if (location !== original) await setFolderLocation(folder.id, location);
+        await setExcludeFromAll('folder', folder.id, exclude);
+      } else {
+        const created = await createFolder(name, location);
+        if (exclude) await setExcludeFromAll('folder', created.id, true);
       }
-      else await createFolder(name, location);
       closeDialog();
     } finally {
       setBusy(false);
@@ -53,6 +58,7 @@ export function FolderDialog({ folder, location: newLocation = 'local' }: { fold
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Work" />
         </label>
         <LocationField what="folder" value={location} original={folder ? original : undefined} onChange={setLocation} />
+        <ExcludeFromAllField what="folder" checked={exclude} onChange={setExclude} />
       </form>
     </Modal>
   );

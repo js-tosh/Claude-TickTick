@@ -3,6 +3,7 @@ import { ITEM_KINDS, type ItemKind, type Priority } from '../db/types';
 import { useBackHandler } from '../lib/backStack';
 import { PlusIcon } from './Icons';
 import { QuickAdd } from './QuickAdd';
+import { HideOutsideField } from './PrivacyFields';
 
 interface SheetProps {
   listId: string;
@@ -18,6 +19,8 @@ export function QuickAddSheet({ listId, defaults, placeholder, note, onClose }: 
   useBackHandler(true, onClose);
   const ref = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState<ItemKind>('task');
+  /** "Hide outside the app" for what is added here (kept while the sheet is open). */
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,13 +60,16 @@ export function QuickAddSheet({ listId, defaults, placeholder, note, onClose }: 
         </div>
         <QuickAdd
           listId={listId}
-          defaults={defaults}
+          defaults={{ ...defaults, hidden }}
           placeholder={kind === 'note' ? 'Note title… then ⤢ to write it out' : placeholder}
           kind={kind}
           autoFocus
           variant="sheet"
           onOpened={onClose}
         />
+        <div className="sheet-privacy" onMouseDown={(e) => e.preventDefault()}>
+          <HideOutsideField checked={hidden} onChange={setHidden} note={kind === 'note'} />
+        </div>
         <div className="sheet-hint muted small">
           Enter adds the task; the ⤢ button opens the full editor instead. Try “!urgent”, “#tag”, “@list”, “tomorrow”, “3pm”.
         </div>

@@ -101,6 +101,8 @@ export interface Folder extends SharingInfo {
   location?: Location;
   sortOrder: number;
   collapsed: boolean;
+  /** "Exclude from All Items": its lists' tasks show only inside them (see lib/privacy.ts). Each person's own choice. */
+  excludeFromAll?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -117,6 +119,8 @@ export interface List extends SharingInfo {
   sortOrder: number;
   /** The Inbox is created on first run and cannot be deleted. */
   isInbox: boolean;
+  /** "Exclude from All Items": its tasks show only inside it (see lib/privacy.ts). Each person's own choice. */
+  excludeFromAll?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -164,6 +168,8 @@ export interface Task {
   createdBy?: string | null;
   /** The account that last changed it (cloud tasks), shown as "Edited by". Missing: not signed in, or before this was kept. */
   updatedBy?: string | null;
+  /** "Hide outside the app": shown only in its own list, not in All, Today, the calendar, the matrix or widgets. Reminders still ring. */
+  hidden?: boolean;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;

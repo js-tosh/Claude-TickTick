@@ -6,6 +6,7 @@
  */
 import { format } from 'date-fns';
 import { paletteDef, widgetAccent } from './palettes';
+import { privateListIds } from './privacy';
 import type { FocusSession, Folder, Habit, HabitLog, List, Task } from '../db/types';
 import { locationOf, placeOf, shownFolderId } from '../db/types';
 import { sortTasks } from '../hooks/useData';
@@ -188,24 +189,28 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
   const { today } = input;
   const now = input.now ?? new Date();
   const toWidget = (t: Task) => widgetTask(t, now);
-  const open = input.tasks.filter((t) => t.status === 'open' && !t.parentId);
+  // No widget shows a task hidden outside the app; the tasks of lists excluded from All Items
+  // show only in a widget set to that list (or to its excluded folder). See lib/privacy.ts.
+  const privateLists = privateListIds(input.lists, input.folders);
+  const visible = input.tasks.filter((t) => t.status === 'open' && !t.parentId && !t.hidden);
+  const open = visible.filter((t) => !privateLists.has(t.listId));
   const sorted = (ts: Task[]) => sortTasks(ts, 'dueDate').slice(0, MAX_PER_VIEW);
   const grouped = (ts: Task[]) => withHeadings(sorted(ts), today, now, toWidget);
   const inbox = input.lists.find((l) => l.isInbox);
 
   const views: Record<string, WidgetRow[]> = {
-    inbox: grouped(open.filter((t) => t.listId === inbox?.id)),
+    inbox: grouped(visible.filter((t) => t.listId === inbox?.id)),
     today: grouped(open.filter((t) => t.dueDate && t.dueDate <= today)),
     all: grouped(open),
   };
   const weekEnd = addDaysKey(today, 6);
   views.week = grouped(open.filter((t) => t.dueDate && t.dueDate <= weekEnd));
-  for (const l of input.lists) views[`list:${l.id}`] = grouped(open.filter((t) => t.listId === l.id));
+  for (const l of input.lists) views[`list:${l.id}`] = grouped(visible.filter((t) => t.listId === l.id));
   for (const f of input.folders) {
     const ids = new Set(input.lists.filter((l) => l.folderId === f.id).map((l) => l.id));
-    views[`folder:${f.id}`] = grouped(open.filter((t) => ids.has(t.listId)));
+    views[`folder:${f.id}`] = grouped((f.excludeFromAll ? visible : open).filter((t) => ids.has(t.listId)));
   }
-  addTreeViews(views, input, open, toWidget);
+  addTreeViews(views, input, open, visible, toWidget);
 
   // Eisenhower quadrants: tasks only (notes have nothing to tick off).
   for (const p of [5, 3, 1, 0]) views[`prio:${p}`] = sorted(open.filter((t) => t.kind !== 'note' && t.priority === p)).map(toWidget);
@@ -287,7 +292,7 @@ const TREE_MAX = 80;
  * panel's order: Inbox, then Local and Cloud, each folder's lists, then lists outside folders.
  * Tasks keep their own order in the list.
  */
-function addTreeViews(views: Record<string, WidgetRow[]>, input: WidgetInput, open: Task[], toWidget: (t: Task) => WidgetTask) {
+function addTreeViews(views: Record<string, WidgetRow[]>, input: WidgetInput, open: Task[], visible: Task[], toWidget: (t: Task) => WidgetTask) {
   const bySort = <T extends { sortOrder: number }>(xs: T[]) => [...xs].sort((a, b) => a.sortOrder - b.sortOrder);
   const foldersHere = new Set(input.folders.map((f) => f.id));
   const ordered: { list: List; heading: string; folderId: string | null }[] = [];
@@ -318,12 +323,12 @@ function addTreeViews(views: Record<string, WidgetRow[]>, input: WidgetInput, op
   views['tree:all'] = tree(ordered, open);
   views['tree:today'] = tree(ordered, open.filter((t) => t.dueDate && t.dueDate <= input.today));
   views['tree:week'] = tree(ordered, open.filter((t) => t.dueDate && t.dueDate <= weekEnd));
-  if (inbox) views['tree:inbox'] = tree([{ list: inbox, heading: '', folderId: null }], open, false);
+  if (inbox) views['tree:inbox'] = tree([{ list: inbox, heading: '', folderId: null }], visible, false);
   for (const f of input.folders) {
     views[`tree:folder:${f.id}`] = tree(
       ordered.filter((o) => o.folderId === f.id).map((o) => ({ ...o, heading: o.list.name })),
-      open,
+      f.excludeFromAll ? visible : open,
     );
   }
-  for (const o of ordered) views[`tree:list:${o.list.id}`] = tree([o], open, false);
+  for (const o of ordered) views[`tree:list:${o.list.id}`] = tree([o], visible, false);
 }

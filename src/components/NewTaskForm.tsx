@@ -13,6 +13,7 @@ import { isNative } from '../lib/platform';
 import { useUI } from '../state/ui';
 import { AttachmentsField } from './Attachments';
 import { ExtraFields, MoreOptions, SubtaskEditor } from './TaskDetail';
+import { HideOutsideField } from './PrivacyFields';
 import { NotesEditor } from './NotesEditor';
 import { PlacePicker } from './PlacePicker';
 import { ArrowLeftIcon, BellIcon, CalendarIcon, TrashIcon } from './Icons';
@@ -138,8 +139,10 @@ export function NewTaskForm({ task, lists, folders }: Props) {
 
         <AttachmentsField taskId={task.id} list={list} readOnly={false} />
 
+        <HideOutsideField checked={!!task.hidden} onChange={(v) => void updateTask(task.id, { hidden: v })} note={note} />
+
         <MoreOptions task={task} list={list}>
-          <ExtraFields task={task} list={list} lists={lists} folders={folders} showPlace={false} />
+          <ExtraFields task={task} list={list} lists={lists} folders={folders} showPlace={false} showHide={false} />
         </MoreOptions>
       </div>
 

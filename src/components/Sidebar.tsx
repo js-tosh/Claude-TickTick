@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { locationOf, placeOf, sharedWith, shownFolderId, type Folder, type List, type Place } from '../db/types';
 import type { Counts, TagInfo } from '../hooks/useData';
 import { useUI, type View } from '../state/ui';
-import { deleteFolder, deleteList, moveLists, placeAmong, reorderFolders, reorderLists, updateFolder } from '../db/repo';
+import { deleteFolder, deleteList, moveLists, placeAmong, reorderFolders, reorderLists, setExcludeFromAll, updateFolder } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
 import { useHoldToDrag } from '../lib/useHoldToDrag';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -26,6 +26,7 @@ import {
   WeekIcon,
   WontDoIcon,
   UserIcon,
+  EyeOffIcon,
 } from './Icons';
 import { Menu } from './Menu';
 import { useAuth, useSyncStatus } from '../cloud';
@@ -104,6 +105,7 @@ function ListRow({ list, nested, folderId = null, count, onDelete }: { list: Lis
         <span className="nav-label">
           {list.name}
           <SharedBadge item={list} />
+          {list.excludeFromAll && <ExcludedMark />}
         </span>
         {count > 0 && <span className="nav-count">{count}</span>}
       </button>
@@ -116,11 +118,13 @@ function ListRow({ list, nested, folderId = null, count, onDelete }: { list: Lis
             ? [
                 { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'list', id: list.id }) },
                 { label: 'Move to folder…', onSelect: () => openDialog({ kind: 'moveLists', ids: [list.id] }) },
+                excludeItem('list', list),
                 { label: 'Leave list', danger: true, onSelect: () => onDelete(list) },
               ]
             : [
                 { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'list', id: list.id }) },
                 { label: 'Edit list', onSelect: () => openDialog({ kind: 'list', listId: list.id }) },
+                excludeItem('list', list),
                 { label: 'Delete list', danger: true, onSelect: () => onDelete(list) },
               ]
         }
@@ -518,6 +522,7 @@ function FolderRow({ folder: f, openCount, onDeleteFolder }: { folder: Folder; o
         <span className="nav-label">
           {f.name}
           <SharedBadge item={f} />
+          {f.excludeFromAll && <ExcludedMark />}
         </span>
         {f.collapsed && openCount > 0 && <span className="nav-count">{openCount}</span>}
       </button>
@@ -529,16 +534,36 @@ function FolderRow({ folder: f, openCount, onDeleteFolder }: { folder: Folder; o
           locationOf(f) === 'shared'
             ? [
                 { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
+                excludeItem('folder', f),
                 { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
               ]
             : [
                 { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
                 { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
                 { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },
+                excludeItem('folder', f),
                 { label: 'Delete folder', danger: true, onSelect: () => onDeleteFolder(f) },
               ]
         }
       />
     </div>
   );
+}
+
+/** Shown after the name of a folder or list excluded from All Items. */
+function ExcludedMark() {
+  return (
+    <span className="excluded-mark" title="Excluded from All Items" aria-label="Excluded from All Items">
+      <EyeOffIcon size={13} />
+    </span>
+  );
+}
+
+/** The ⋯ menu's switch for "Exclude from All Items". */
+function excludeItem(kind: 'list' | 'folder', item: List | Folder) {
+  const on = !!item.excludeFromAll;
+  return {
+    label: on ? 'Show in All Items' : 'Exclude from All Items',
+    onSelect: () => void setExcludeFromAll(kind, item.id, !on),
+  };
 }
