@@ -4788,3 +4788,32 @@ button.session-main:hover {
 .share-list-btn {
   align-self: flex-start;
 }
+
+/* A short list of choices, each with a line of help (Settings → Widgets). */
+.radio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.radio-row:has(input:checked) {
+  background: var(--accent-soft, rgba(71, 114, 250, 0.1));
+}
+.radio-row input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.radio-row-title {
+  display: block;
+  font-weight: 500;
+}
+.radio-row-help {
+  display: block;
+}

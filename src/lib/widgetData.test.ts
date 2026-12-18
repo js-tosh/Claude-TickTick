@@ -220,8 +220,10 @@ describe('buildWidgetData: things kept to their own list', () => {
 
 describe('buildWidgetData: the + popup', () => {
   const lists = [list({ id: 'inbox', name: 'Inbox', isInbox: true })];
-  it('tells the popup whether Enter keeps it open (off unless chosen)', () => {
-    expect(buildWidgetData({ ...base, tasks: [], lists, folders: [] }).enterKeepsOpen).toBe(false);
-    expect(buildWidgetData({ ...base, tasks: [], lists, folders: [], enterKeepsOpen: true }).enterKeepsOpen).toBe(true);
+  it('tells the popup what Enter does (to the description unless chosen) and whether ticks make the sound', () => {
+    const plain = buildWidgetData({ ...base, tasks: [], lists, folders: [] });
+    expect([plain.enterAction, plain.doneSound]).toEqual(['notes', false]);
+    const set = buildWidgetData({ ...base, tasks: [], lists, folders: [], enterAction: 'keepOpen', doneSound: true });
+    expect([set.enterAction, set.doneSound]).toEqual(['keepOpen', true]);
   });
 });

@@ -22,8 +22,10 @@ export interface Settings {
   widgetOpacity: number;
   /** Home-screen widgets: light or dark, or the same as the app. */
   widgetTheme: WidgetTheme;
-  /** The + popup of a home-screen widget: Enter adds the task and keeps the popup open for the next one. */
-  widgetEnterKeepsOpen: boolean;
+  /** The + popup of a home-screen widget: what Enter in the title does. */
+  widgetEnter: WidgetEnter;
+  /** Play the "done" sound when a task is ticked off on a widget too. */
+  widgetCompleteSound: boolean;
   /** The language handwriting is read in when turned into text. */
   inkLanguage: InkLanguage;
 }
@@ -39,6 +41,14 @@ function phoneInkLanguage(): InkLanguage {
 }
 
 export type WidgetTheme = 'app' | 'light' | 'dark';
+
+/** Enter in a widget's + popup: go to the description, add and close, or add and stay open for the next. */
+export type WidgetEnter = 'notes' | 'close' | 'keepOpen';
+export const WIDGET_ENTER: { id: WidgetEnter; label: string; help: string }[] = [
+  { id: 'notes', label: 'Go to notes', help: 'Enter moves to the description. The send button adds the task.' },
+  { id: 'close', label: 'Add and close', help: 'Enter adds the task and closes the popup.' },
+  { id: 'keepOpen', label: 'Add and keep open', help: 'Enter adds the task and clears the popup for the next one (same list, date and priority).' },
+];
 export const WIDGET_THEMES: { id: WidgetTheme; label: string }[] = [
   { id: 'app', label: 'Like the app' },
   { id: 'light', label: 'Light' },
@@ -61,7 +71,8 @@ const defaults: Settings = {
   calendarIds: null,
   widgetOpacity: 100,
   widgetTheme: 'app',
-  widgetEnterKeepsOpen: false,
+  widgetEnter: 'notes',
+  widgetCompleteSound: true,
   inkLanguage: phoneInkLanguage(),
 };
 
@@ -82,7 +93,13 @@ function load(): Settings {
       calendarIds,
       widgetOpacity: clampOpacity(v.widgetOpacity),
       widgetTheme: WIDGET_THEMES.some((t) => t.id === v.widgetTheme) ? (v.widgetTheme as WidgetTheme) : 'app',
-      widgetEnterKeepsOpen: v.widgetEnterKeepsOpen === true,
+      widgetEnter: WIDGET_ENTER.some((e) => e.id === v.widgetEnter)
+        ? (v.widgetEnter as WidgetEnter)
+        : // the earlier on/off choice
+          (v as { widgetEnterKeepsOpen?: boolean }).widgetEnterKeepsOpen === true
+          ? 'keepOpen'
+          : 'notes',
+      widgetCompleteSound: v.widgetCompleteSound !== false,
       inkLanguage: v.inkLanguage === 'en' || v.inkLanguage === 'es' ? v.inkLanguage : phoneInkLanguage(),
     };
   } catch {

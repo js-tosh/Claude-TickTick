@@ -33,7 +33,11 @@ public class WidgetActionActivity extends Activity {
                 break;
             case "taskDone": {
                 String taskId = in.getStringExtra("taskId");
-                if (taskId != null) NotificationActions.completeFromWidget(this, taskId);
+                if (taskId != null) {
+                    NotificationActions.completeFromWidget(this, taskId);
+                    // Settings → Widgets: the app's "done" sound for widget ticks too.
+                    if (WidgetStore.data(this).optBoolean("doneSound", false)) CompleteSound.play();
+                }
                 break;
             }
             case "calNav": {
@@ -61,12 +65,17 @@ public class WidgetActionActivity extends Activity {
 
     /** Open the app, and tell it what to do (a task, quick add, start focus, ...). */
     private void open(Intent in) {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        if (launch == null) launch = new Intent(this, MainActivity.class);
+        // What to do is handed to the app here, not on the intent that opens it: when the app is
+        // already open, Android may only bring it to the front without passing that intent on
+        // (and then the app showed whatever it showed last instead of the widget's folder).
+        Intent what = new Intent();
         for (String key : new String[] { "launchAction", "taskId", "habitId", "viewKey" }) {
             String value = in.getStringExtra(key);
-            if (value != null) launch.putExtra(key, value);
+            if (value != null) what.putExtra(key, value);
         }
+        FocusAlarmPlugin.onLaunchIntent(what);
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (launch == null) launch = new Intent(this, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         startActivity(launch);
     }

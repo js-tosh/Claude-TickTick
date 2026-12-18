@@ -286,18 +286,23 @@ public class QuickAddActivity extends Activity {
         title.setBackground(null);
         title.setPadding(0, dp(6), dp(6), dp(6));
         title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        // Enter adds the task; Settings → Widgets says whether the popup then closes or stays open for the next one.
-        title.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        final boolean keepOpen = WidgetStore.data(this).optBoolean("enterKeepsOpen", false);
+        // Enter (Settings → Widgets): go to the description, add and close, or add and stay open for the next task.
+        final String enter = enterMode(WidgetStore.data(this));
+        title.setImeOptions("notes".equals(enter) ? EditorInfo.IME_ACTION_NEXT : EditorInfo.IME_ACTION_SEND);
         title.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                boolean enter = actionId == EditorInfo.IME_ACTION_DONE
-                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER);
-                if (!enter) return false;
-                // A hardware Enter sends a down and an up: act once.
+                // Keyboards send their action key, or a plain Enter key (down, then up): act once.
                 if (event != null && event.getAction() != KeyEvent.ACTION_DOWN) return true;
-                add(!keepOpen);
+                onEnter(enter);
+                return true;
+            }
+        });
+        title.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (keyCode != KeyEvent.KEYCODE_ENTER && keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN) onEnter(enter);
                 return true;
             }
         });
@@ -476,6 +481,21 @@ public class QuickAddActivity extends Activity {
 
     private void add() {
         add(true);
+    }
+
+    /** What Enter in the title does: "notes", "close" or "keepOpen" (the app's widgetEnter setting). */
+    static String enterMode(JSONObject data) {
+        String mode = data.optString("enterAction", "notes");
+        return "close".equals(mode) || "keepOpen".equals(mode) ? mode : "notes";
+    }
+
+    private void onEnter(String mode) {
+        if ("notes".equals(mode)) {
+            notes.requestFocus();
+            notes.setSelection(notes.getText().length());
+            return;
+        }
+        add(!"keepOpen".equals(mode));
     }
 
     /** Add the typed task; then close the popup, or clear it for the next task (same list, date and priority). */

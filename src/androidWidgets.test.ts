@@ -131,14 +131,19 @@ describe('opening a widget’s view in the app', () => {
   it('list headings in "Tasks by list" open that list', () => {
     expect(java('TasksWidgetService.java')).toMatch(/setOnClickFillInIntent\(R\.id\.header_text[\s\S]*?"openView"[\s\S]*?"viewKey", r\.key/);
   });
-  it('the view key reaches the app', () => {
+  it('the view key reaches the app, handed over directly (Android may only bring an open app forward)', () => {
     expect(java('WidgetActionActivity.java')).toContain('"viewKey" }');
+    expect(java('WidgetActionActivity.java')).toContain('FocusAlarmPlugin.onLaunchIntent(what)');
     expect(java('FocusAlarmPlugin.java')).toContain('launch.put("viewKey", viewKey)');
     expect(java('FocusAlarmPlugin.java')).toContain('intent.removeExtra("viewKey")');
   });
-  it('Enter in the + popup adds the task, then closes or stays open as Settings → Widgets says', () => {
+  it('Enter in the + popup goes to notes, adds and closes, or adds and stays open, as Settings → Widgets says', () => {
     const qa = java('QuickAddActivity.java');
-    expect(qa).toContain('optBoolean("enterKeepsOpen", false)');
-    expect(qa).toContain('add(!keepOpen)');
+    expect(qa).toContain('optString("enterAction", "notes")');
+    expect(qa).toContain('add(!"keepOpen".equals(mode))');
+    expect(qa).toContain('setOnKeyListener');
+  });
+  it('a widget tick plays the done sound when asked', () => {
+    expect(java('WidgetActionActivity.java')).toContain('optBoolean("doneSound", false)) CompleteSound.play()');
   });
 });

@@ -81,11 +81,18 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
       }
     };
 
-    void FocusAlarm.takeLaunchAction()
-      .then((r) => {
-        if (r.launch && !cancelled) void run(r.launch);
-      })
-      .catch(() => undefined);
+    const take = () =>
+      void FocusAlarm.takeLaunchAction()
+        .then((r) => {
+          if (r.launch && !cancelled) void run(r.launch);
+        })
+        .catch(() => undefined);
+    take();
+    // Coming back to the front: pick up a widget's action if its event was missed.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') take();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     void FocusAlarm.addListener('launchAction', (a) => {
       void run(a);
       void FocusAlarm.takeLaunchAction().catch(() => undefined); // already handled: drop the stored copy
@@ -95,6 +102,7 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
     });
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
       off?.();
     };
   }, [setTab, selectTask, openDialog, setView]);
