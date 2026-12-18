@@ -144,6 +144,9 @@ export interface QueuedAction {
   until?: number;
   /** A task typed into the widget's quick-add popup (actionId 'create'). */
   task?: QueuedNewTask;
+  /** A focus session started on the widget (actionId 'start'): its name and block length. */
+  activity?: string;
+  focusMin?: number;
 }
 
 /** What the widget's quick-add popup hands over; dates are 'YYYY-MM-DD' and times 'HH:mm'. */

@@ -147,3 +147,20 @@ describe('opening a widget’s view in the app', () => {
     expect(java('WidgetActionActivity.java')).toContain('optBoolean("doneSound", false)) CompleteSound.play()');
   });
 });
+
+describe('the focus widget works on its own', () => {
+  const java = (name: string) => Object.entries(sources).find(([path]) => path.endsWith(`/${name}`))![1];
+  it('Start focus starts the timer without opening the app', () => {
+    expect(java('Widgets.java')).toContain('act(c, base + 1, "focusStart")');
+    expect(java('Widgets.java')).not.toContain('"launchAction", "startFocus"));\n        }');
+    expect(java('WidgetActionActivity.java')).toContain('NotificationActions.startFocusFromWidget(');
+    expect(java('NotificationActions.java')).toContain('.put("actionId", "start")');
+  });
+  it('a running session has Pause, Start break and End', () => {
+    const w = java('Widgets.java');
+    expect(w).toContain('"Pause"');
+    expect(w).toContain('isBreak ? "Start focus" : "Start break"');
+    expect(w).toContain('"focus", "actionId", "next"');
+    expect(java('NotificationActions.java')).toContain('"next".equals(actionId)');
+  });
+});

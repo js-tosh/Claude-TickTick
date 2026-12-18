@@ -3,6 +3,7 @@ package com.family.tasks;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import org.json.JSONObject;
 
 /**
  * Every widget button lands here. It has no screen: it does what the button
@@ -51,6 +52,15 @@ public class WidgetActionActivity extends Activity {
             case "habitCheck": {
                 String habitId = in.getStringExtra("habitId");
                 if (habitId != null) NotificationActions.checkInFromWidget(this, habitId);
+                break;
+            }
+            case "focusStart": {
+                // Start the timer right here; the app is not opened.
+                JSONObject data = WidgetStore.data(this);
+                String habitId = in.getStringExtra("habitId");
+                String activity = in.getStringExtra("activity");
+                if (activity == null || activity.isEmpty()) activity = data.optString("lastActivity", "");
+                NotificationActions.startFocusFromWidget(this, activity, data.optInt("focusMin", 25), habitId);
                 break;
             }
             case "focus": {

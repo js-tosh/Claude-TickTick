@@ -451,7 +451,13 @@ final class Widgets {
             rv.setChronometerCountDown(R.id.focus_chrono, true);
             rv.setChronometer(R.id.focus_chrono, SystemClock.elapsedRealtime() + left, null, true);
             button(rv, 0, "Pause", k.accent, k.accentText, act(c, base + 1, "focus", "actionId", "pause"));
-            button(rv, 1, "End", k.track, k.text, end);
+            // Only when something follows (an endless session always has a next phase).
+            if (!st.isNull("to")) {
+                button(rv, 1, isBreak ? "Start focus" : "Start break", k.track, k.text, act(c, base + 2, "focus", "actionId", "next"));
+                button(rv, 2, "End", k.track, k.text, end);
+            } else {
+                button(rv, 1, "End", k.track, k.text, end);
+            }
         } else if ("paused".equals(state)) {
             rv.setTextViewText(R.id.focus_label, "PAUSED");
             rv.setTextViewText(R.id.focus_activity, st.optString("activity", "Focus"));
@@ -472,7 +478,10 @@ final class Widgets {
             rv.setTextViewText(R.id.focus_label, "READY");
             rv.setTextViewText(R.id.focus_activity, last.isEmpty() ? "Focus session" : last);
             rv.setTextViewText(R.id.focus_time, String.format(Locale.US, "%d:00", minutes));
-            button(rv, 0, "Start focus", k.accent, k.accentText, act(c, base + 1, "open", "launchAction", "startFocus"));
+            // Starts the timer here, without opening the app (tapping anywhere on the widget too).
+            PendingIntent start = act(c, base + 1, "focusStart");
+            button(rv, 0, "Start focus", k.accent, k.accentText, start);
+            rv.setOnClickPendingIntent(R.id.focus_root, start);
         }
         return rv;
     }

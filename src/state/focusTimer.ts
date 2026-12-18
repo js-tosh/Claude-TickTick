@@ -168,19 +168,39 @@ function upcomingPhases(timer: TimerState): { kind: 'focus' | 'break'; ms: numbe
  * (e.g. on a watch) while the app wasn't running, each at the moment it was
  * pressed. Timestamps make the replay exact.
  */
-export async function applyFocusButtonPresses(presses: { at: number; actionId: string; timerId?: string }[]) {
+export async function applyFocusButtonPresses(
+  presses: { at: number; actionId: string; timerId?: string; activity?: string; focusMin?: number; habitId?: string }[],
+) {
   let timer = snap.timer;
   let changed = false;
+  let lastActivity = snap.lastActivity;
   for (const p of [...presses].sort((a, b) => a.at - b.at)) {
+    if (p.actionId === 'start') {
+      // Started on the widget (with its own id, at the moment of the tap); one at a time.
+      if (timer || !p.timerId) continue;
+      timer = startTimer(
+        { id: p.timerId, activity: p.activity ?? 'Focus', mode: 'endless', focusMin: p.focusMin ?? getSettings().focusMin, habitId: p.habitId ?? null },
+        p.at,
+      );
+      lastActivity = timer.activity;
+      changed = true;
+      continue;
+    }
     if (!timer || (p.timerId && p.timerId !== timer.id)) continue;
     const r = advance(timer, p.at);
     if (r.finishedAt !== null || p.actionId === 'end') {
+      if (lastActivity !== snap.lastActivity) update({ lastActivity });
       await finalize(r.state, r.finishedAt ?? p.at);
       return;
     }
     timer = r.state;
     const next =
-      p.actionId === 'skipBreak'
+      p.actionId === 'next'
+        ? // "Start break" / "Start focus" on the widget: end this phase now (or start the waiting one).
+          timer.awaitingConfirm
+          ? confirmPhase(timer, p.at)
+          : skipPhase(timer, p.at)
+        : p.actionId === 'skipBreak'
         ? skipBreak(timer, p.at)
         : p.actionId === 'pause'
           ? pauseTimer(timer, p.at)
@@ -191,7 +211,7 @@ export async function applyFocusButtonPresses(presses: { at: number; actionId: s
     timer = next;
   }
   if (!changed || !timer) return;
-  update({ timer });
+  update({ timer, lastActivity });
   await tick();
   syncAlarms(snap.timer);
 }

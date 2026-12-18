@@ -412,6 +412,13 @@ public class NotificationActions extends BroadcastReceiver {
             long now = System.currentTimeMillis();
             if ("pause".equals(actionId) || "resume".equals(actionId) || "end".equals(actionId)) {
                 statusButton(c, actionId, now);
+            } else if ("next".equals(actionId)) {
+                // "Start break" during focus (or "Start focus" during a break): end this phase now.
+                JSONObject st = json(c, FOCUS_STATUS);
+                if (st == null || !"running".equals(st.optString("state")) || json(c, FOCUS_PLAN) == null) return;
+                startNextFocusPhase(c, false, now);
+                enqueue(c, new JSONObject().put("at", now).put("kind", "focus").put("actionId", "next").put("timerId", st.optString("timerId")));
+                FocusAlarmPlugin.emitQueued();
             } else if ("confirm".equals(actionId) || "skipBreak".equals(actionId)) {
                 JSONObject st = json(c, FOCUS_STATUS);
                 String timerId = st == null ? "" : st.optString("timerId");
@@ -419,6 +426,50 @@ public class NotificationActions extends BroadcastReceiver {
                 enqueue(c, new JSONObject().put("at", now).put("kind", "focus").put("actionId", actionId).put("timerId", timerId));
                 FocusAlarmPlugin.emitQueued();
             }
+        } catch (Exception ignored) {}
+        Widgets.updateAll(c);
+    }
+
+    /**
+     * Start a focus session from a widget, with the app closed: the same endless session the
+     * app starts (focus blocks of `focusMin` minutes with 5-minute breaks between), its alarms
+     * and "timer running" notification. The app takes the session over when it next runs.
+     */
+    static void startFocusFromWidget(Context c, String activity, int focusMin, String habitId) {
+        try {
+            if (json(c, FOCUS_STATUS) != null) return; // one is already running
+            long now = System.currentTimeMillis();
+            String timerId = java.util.UUID.randomUUID().toString();
+            int min = Math.max(1, focusMin);
+            String name = activity == null || activity.trim().isEmpty() ? "Focus" : activity.trim();
+            // The phases after the first focus block (as the app's upcomingPhases: up to 16).
+            JSONArray phases = new JSONArray();
+            for (int k = 1; k <= 16; k++) {
+                boolean brk = k % 2 == 1;
+                phases.put(new JSONObject().put("kind", brk ? "break" : "focus").put("ms", (brk ? BREAK_MIN : min) * 60_000L));
+            }
+            JSONObject plan = new JSONObject()
+                .put("timerId", timerId)
+                .put("activity", name)
+                .put("channelId", channel(c, "focus", "focus-alarm-chime"))
+                .put("phases", phases);
+            stopAllFocusAlarms(c);
+            setFocusPlan(c, plan.toString());
+            long endsAt = now + min * 60_000L;
+            scheduleChain(c, plan, endsAt, "break");
+            showStatus(c, new JSONObject()
+                .put("timerId", timerId)
+                .put("activity", name)
+                .put("startedAt", now)
+                .put("phase", "focus")
+                .put("state", "running")
+                .put("endsAt", endsAt)
+                .put("to", "break"));
+            JSONObject start = new JSONObject().put("at", now).put("kind", "focus").put("actionId", "start")
+                .put("timerId", timerId).put("activity", name).put("focusMin", min);
+            if (habitId != null && !habitId.isEmpty()) start.put("habitId", habitId);
+            enqueue(c, start);
+            FocusAlarmPlugin.emitQueued();
         } catch (Exception ignored) {}
         Widgets.updateAll(c);
     }
