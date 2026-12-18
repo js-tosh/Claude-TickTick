@@ -63,10 +63,13 @@ public class FocusAlarmPlugin extends Plugin {
         String habitId = intent.getStringExtra("habitId");
         if (taskId != null) launch.put("taskId", taskId);
         if (habitId != null) launch.put("habitId", habitId);
+        String viewKey = intent.getStringExtra("viewKey");
+        if (viewKey != null) launch.put("viewKey", viewKey);
         // Read once: opening the app again (or rotating it) must not repeat it.
         intent.removeExtra("launchAction");
         intent.removeExtra("taskId");
         intent.removeExtra("habitId");
+        intent.removeExtra("viewKey");
         pendingLaunch = launch;
         FocusAlarmPlugin p = instance;
         if (p != null) p.notifyListeners("launchAction", launch, true);

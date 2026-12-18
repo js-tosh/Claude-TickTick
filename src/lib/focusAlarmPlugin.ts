@@ -89,6 +89,8 @@ export interface LaunchAction {
   action: 'openTask' | 'quickAdd' | 'startFocus' | 'openFocus' | 'openHabits' | 'openTasks' | 'openCalendar' | 'openMatrix' | string;
   taskId?: string;
   habitId?: string;
+  /** For openView: a widget's view key (inbox, today, week, all, list:<id>, folder:<id>). */
+  viewKey?: string;
 }
 
 export type SoundUsage = 'alarm' | 'notification';

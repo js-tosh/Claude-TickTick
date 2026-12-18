@@ -27,6 +27,8 @@ public class TasksWidgetService extends RemoteViewsService {
 
     static final class Row {
         boolean header;
+        /** A heading's view ("list:<id>"): tapping it opens that list in the app. */
+        String key = "";
         String id = "";
         String text = "";
         String meta = "";
@@ -83,6 +85,7 @@ public class TasksWidgetService extends RemoteViewsService {
                 if (t.has("h")) { // a day heading ("Today", "No date", ...)
                     r.header = true;
                     r.text = t.optString("h");
+                    r.key = t.optString("k");
                     rows.add(r);
                     continue;
                 }
@@ -114,6 +117,10 @@ public class TasksWidgetService extends RemoteViewsService {
                 RemoteViews h = new RemoteViews(context.getPackageName(), R.layout.widget_week_header);
                 h.setTextViewText(R.id.header_text, r.text);
                 h.setTextColor(R.id.header_text, k.muted);
+                if (r.key.startsWith("list:")) {
+                    h.setTextViewText(R.id.header_text, r.text + "  \u203A");
+                    h.setOnClickFillInIntent(R.id.header_text, new Intent().putExtra("op", "open").putExtra("launchAction", "openView").putExtra("viewKey", r.key));
+                }
                 return h;
             }
             RemoteViews rv = new RemoteViews(context.getPackageName(), compact ? R.layout.widget_matrix_item : R.layout.widget_task_item);

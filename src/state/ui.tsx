@@ -13,6 +13,8 @@ export type View =
   /** Open tasks assigned to this account (in shared lists). */
   | { kind: 'assigned'; uid: string }
   | { kind: 'list'; listId: string }
+  /** A folder: the open tasks of its lists, under each list's name. */
+  | { kind: 'folder'; folderId: string }
   | { kind: 'tag'; tag: string }
   | { kind: 'search'; query: string };
 
@@ -25,7 +27,7 @@ export type { Palette } from '../lib/palettes';
 export { PALETTES } from '../lib/palettes';
 
 /** The pages of Settings. */
-export type SettingsScreen = 'account' | 'appearance' | 'notifications' | 'calendars' | 'backup' | 'about';
+export type SettingsScreen = 'account' | 'appearance' | 'widgets' | 'notifications' | 'calendars' | 'backup' | 'about';
 
 export type Dialog =
   | { kind: 'moveTasks'; ids: string[] }

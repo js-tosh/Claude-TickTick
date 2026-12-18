@@ -146,12 +146,14 @@ export function computeView(
   sortBy: SortBy,
   now: Date = new Date(),
   privateLists: ReadonlySet<string> = NONE,
+  /** For a folder view: its lists, in order (with whether the folder is excluded from All Items). */
+  folderLists: { lists: { id: string; name: string }[]; excluded: boolean } = { lists: [], excluded: false },
 ): ViewData {
   const today = todayKey(now);
   const weekEnd = addDaysKey(today, 6);
   // A list (and the Inbox) shows everything in it, and search finds everything; the other views
   // leave out hidden tasks and the tasks of lists excluded from All Items (lib/privacy.ts).
-  const own = view.kind === 'list' || view.kind === 'inbox' || view.kind === 'search';
+  const own = view.kind === 'list' || view.kind === 'inbox' || view.kind === 'search' || view.kind === 'folder';
   const tasks = own ? allTasks : allTasks.filter((t) => showsOutside(t, privateLists));
   const top = tasks.filter((t) => t.parentId === null);
   const open = top.filter((t) => t.status === 'open');
@@ -168,6 +170,19 @@ export function computeView(
       const o = sortTasks(open.filter((t) => t.listId === view.listId), sortBy);
       const c = done.filter((t) => t.listId === view.listId).sort(byCompleted);
       return { sections: [{ key: 'all', title: null, tasks: o }], completed: c, total: o.length };
+    }
+    case 'folder': {
+      // Inside the folder: its lists (an excluded folder shows all of them; otherwise lists
+      // excluded on their own stay out), never tasks hidden outside their list.
+      const shown = folderLists.lists.filter((l) => folderLists.excluded || !privateLists.has(l.id));
+      const ids = new Set(shown.map((l) => l.id));
+      const sections: Section[] = shown.map((l) => ({
+        key: l.id,
+        title: l.name,
+        tasks: sortTasks(open.filter((t) => t.listId === l.id && !t.hidden), sortBy),
+      }));
+      const c = done.filter((t) => ids.has(t.listId) && !t.hidden).sort(byCompleted);
+      return { sections, completed: c, total: sections.reduce((n, s) => n + s.tasks.length, 0) };
     }
     case 'assigned': {
       const mine = (t: Task) => t.assigneeId === view.uid;
@@ -249,11 +264,24 @@ export function useViewData(
   inboxId: string | undefined,
   sortBy: SortBy,
   privateLists: ReadonlySet<string> = NONE,
+  lists: List[] = [],
+  folders: Folder[] = [],
 ): ViewData | undefined {
   const today = useToday(); // recompute Today / Next 7 Days when the date rolls over
+  const folderId = view.kind === 'folder' ? view.folderId : null;
+  const folderLists = useMemo(() => {
+    if (!folderId) return { lists: [], excluded: false };
+    return {
+      lists: lists
+        .filter((l) => l.folderId === folderId)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((l) => ({ id: l.id, name: l.name })),
+      excluded: !!folders.find((f) => f.id === folderId)?.excludeFromAll,
+    };
+  }, [folderId, lists, folders]);
   return useMemo(
-    () => (tasks ? computeView(view, tasks, inboxId, sortBy, new Date(), privateLists) : undefined),
+    () => (tasks ? computeView(view, tasks, inboxId, sortBy, new Date(), privateLists, folderLists) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tasks, inboxId, sortBy, today, privateLists],
+    [view, tasks, inboxId, sortBy, today, privateLists, folderLists],
   );
 }

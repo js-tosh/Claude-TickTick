@@ -3,13 +3,14 @@ import { useAuth } from '../../cloud';
 import { isNative } from '../../lib/platform';
 import { PALETTES, useUI, type SettingsScreen } from '../../state/ui';
 import { AccountSection } from '../AccountSection';
-import { BellIcon, CalendarIcon, ChevronIcon, DownloadIcon, InfoIcon, PaletteIcon, UserIcon } from '../Icons';
+import { AllIcon, BellIcon, CalendarIcon, ChevronIcon, DownloadIcon, InfoIcon, PaletteIcon, UserIcon } from '../Icons';
 import { Modal } from '../Modal';
 import { AboutScreen } from '../settings/AboutScreen';
 import { AppearanceScreen } from '../settings/AppearanceScreen';
 import { BackupScreen } from '../settings/BackupScreen';
 import { CalendarsScreen } from '../settings/CalendarsScreen';
 import { NotificationsScreen } from '../settings/NotificationsScreen';
+import { WidgetsScreen } from '../settings/WidgetsScreen';
 import { effectiveCalendarIds, useCalendarState } from '../../state/calendarEvents';
 import { useSettings } from '../../state/settings';
 
@@ -22,6 +23,7 @@ interface Props {
 const TITLES: Record<SettingsScreen, string> = {
   account: 'Account',
   appearance: 'Appearance',
+  widgets: 'Widgets',
   notifications: 'Notifications & sounds',
   calendars: 'Calendars',
   backup: 'Backup & data',
@@ -43,6 +45,7 @@ export function SettingsDialog({ stats, screen: first }: Props) {
   const rows: { id: SettingsScreen; icon: ReactNode; sub: string; show: boolean }[] = [
     { id: 'account', icon: <UserIcon size={20} />, sub: accountSub, show: true },
     { id: 'appearance', icon: <PaletteIcon size={20} />, sub: `${themeLabel} · ${paletteLabel}`, show: true },
+    { id: 'widgets', icon: <AllIcon size={20} />, sub: 'Look, adding from the home screen', show: isNative },
     { id: 'notifications', icon: <BellIcon size={20} />, sub: isNative ? 'Reminders, alarm sounds' : 'Completion sound', show: true },
     {
       id: 'calendars',
@@ -81,6 +84,7 @@ export function SettingsDialog({ stats, screen: first }: Props) {
     <Modal title={TITLES[screen]} onClose={closeDialog} onBack={() => setScreen(null)} wide>
       {screen === 'account' && <AccountSection />}
       {screen === 'appearance' && <AppearanceScreen />}
+      {screen === 'widgets' && <WidgetsScreen />}
       {screen === 'notifications' && <NotificationsScreen />}
       {screen === 'calendars' && <CalendarsScreen />}
       {screen === 'backup' && <BackupScreen stats={stats} />}

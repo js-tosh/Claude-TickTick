@@ -120,3 +120,25 @@ describe('the "Tasks by list" widget and the list picker', () => {
     }
   });
 });
+
+describe('opening a widget’s view in the app', () => {
+  const java = (name: string) => Object.entries(sources).find(([path]) => path.endsWith(`/${name}`))![1];
+  const tasksLayout = Object.entries(layouts).find(([path]) => path.endsWith('/widget_tasks.xml'))![1];
+  it('the task widgets have an open button that sends the view key', () => {
+    expect(tasksLayout).toContain('@+id/widget_open');
+    expect(java('Widgets.java')).toContain('"launchAction", "openView", "viewKey", key');
+  });
+  it('list headings in "Tasks by list" open that list', () => {
+    expect(java('TasksWidgetService.java')).toMatch(/setOnClickFillInIntent\(R\.id\.header_text[\s\S]*?"openView"[\s\S]*?"viewKey", r\.key/);
+  });
+  it('the view key reaches the app', () => {
+    expect(java('WidgetActionActivity.java')).toContain('"viewKey" }');
+    expect(java('FocusAlarmPlugin.java')).toContain('launch.put("viewKey", viewKey)');
+    expect(java('FocusAlarmPlugin.java')).toContain('intent.removeExtra("viewKey")');
+  });
+  it('Enter in the + popup adds the task, then closes or stays open as Settings → Widgets says', () => {
+    const qa = java('QuickAddActivity.java');
+    expect(qa).toContain('optBoolean("enterKeepsOpen", false)');
+    expect(qa).toContain('add(!keepOpen)');
+  });
+});

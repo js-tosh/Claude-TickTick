@@ -21,6 +21,7 @@ import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -285,7 +286,21 @@ public class QuickAddActivity extends Activity {
         title.setBackground(null);
         title.setPadding(0, dp(6), dp(6), dp(6));
         title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        title.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        // Enter adds the task; Settings → Widgets says whether the popup then closes or stays open for the next one.
+        title.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        final boolean keepOpen = WidgetStore.data(this).optBoolean("enterKeepsOpen", false);
+        title.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                boolean enter = actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER);
+                if (!enter) return false;
+                // A hardware Enter sends a down and an up: act once.
+                if (event != null && event.getAction() != KeyEvent.ACTION_DOWN) return true;
+                add(!keepOpen);
+                return true;
+            }
+        });
         title.setHorizontallyScrolling(false);
         title.setMaxLines(4);
         title.addTextChangedListener(new TextWatcher() {
@@ -460,6 +475,11 @@ public class QuickAddActivity extends Activity {
     }
 
     private void add() {
+        add(true);
+    }
+
+    /** Add the typed task; then close the popup, or clear it for the next task (same list, date and priority). */
+    private void add(boolean close) {
         if (inkMode) {
             addInk();
             return;
@@ -476,6 +496,14 @@ public class QuickAddActivity extends Activity {
             Toast.makeText(this, "Added to " + (where == null ? "Inbox" : where), Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, "Could not add the task", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!close) {
+            title.setText("");
+            notes.setText("");
+            title.requestFocus();
+            refresh();
+            return;
         }
         hideKeyboard();
         finish();

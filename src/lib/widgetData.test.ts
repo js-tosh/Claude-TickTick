@@ -217,3 +217,11 @@ describe('buildWidgetData: things kept to their own list', () => {
     expect(taskIds('list:home')).toEqual(['h']);
   });
 });
+
+describe('buildWidgetData: the + popup', () => {
+  const lists = [list({ id: 'inbox', name: 'Inbox', isInbox: true })];
+  it('tells the popup whether Enter keeps it open (off unless chosen)', () => {
+    expect(buildWidgetData({ ...base, tasks: [], lists, folders: [] }).enterKeepsOpen).toBe(false);
+    expect(buildWidgetData({ ...base, tasks: [], lists, folders: [], enterKeepsOpen: true }).enterKeepsOpen).toBe(true);
+  });
+});

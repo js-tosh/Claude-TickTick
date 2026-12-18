@@ -82,6 +82,8 @@ export interface WidgetData {
   opacity: number;
   /** Language the handwriting popup reads writing in (a language tag such as es-ES). */
   inkLang: string;
+  /** The + popup: Enter adds the task and keeps the popup open for the next one. */
+  enterKeepsOpen: boolean;
   today: string;
   /** `ro`: shared with me to view only, so nothing can be added to it. */
   lists: { id: string; name: string; folderId: string | null; location: string; isInbox: boolean; ro?: boolean }[];
@@ -121,6 +123,8 @@ export interface WidgetInput {
   widgetOpacity?: number;
   /** Handwriting language tag; default en-US. */
   inkLang?: string;
+  /** The + popup: Enter adds and keeps it open (true) or adds and closes it. */
+  enterKeepsOpen?: boolean;
   focusMin: number;
   lastActivity: string;
   /** For "Today", "Tomorrow" in due labels (a parameter so tests need no clock). */
@@ -260,6 +264,7 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     wtheme: input.widgetTheme ?? 'app',
     opacity: input.widgetOpacity ?? 100,
     inkLang: input.inkLang ?? 'en-US',
+    enterKeepsOpen: input.enterKeepsOpen === true,
     today,
     lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
     folders: input.folders.map((f) => ({ id: f.id, name: f.name, location: locationOf(f) })),

@@ -146,3 +146,32 @@ describe('computeView: keeping things to their own list', () => {
     expect(shown({ kind: 'search', query: 'task' }).sort()).toEqual(['plain', 'private', 'privateDone', 'secret']);
   });
 });
+
+describe('computeView: a folder', () => {
+  const ts: Task[] = [
+    task({ id: 'a1', listId: 'a' }),
+    task({ id: 'b1', listId: 'b' }),
+    task({ id: 'bHidden', listId: 'b', hidden: true }),
+    task({ id: 'secret1', listId: 'secret' }),
+    task({ id: 'aDone', listId: 'a', status: 'done', completedAt: NOW.getTime() - 1000 }),
+    task({ id: 'elsewhere', listId: 'work' }),
+  ];
+  const lists = [
+    { id: 'b', name: 'Groceries' },
+    { id: 'a', name: 'Chores' },
+    { id: 'secret', name: 'Diary' },
+  ];
+  it('shows its lists in order, under their names, without hidden tasks or lists excluded on their own', () => {
+    const d = computeView({ kind: 'folder', folderId: 'f' }, ts, INBOX, 'manual', NOW, new Set(['secret']), { lists, excluded: false });
+    expect(d.sections.map((s) => [s.title, ids(s.tasks)])).toEqual([
+      ['Groceries', ['b1']],
+      ['Chores', ['a1']],
+    ]);
+    expect(ids(d.completed)).toEqual(['aDone']);
+    expect(d.total).toBe(2);
+  });
+  it('an excluded folder shows all its lists (it is its own place)', () => {
+    const d = computeView({ kind: 'folder', folderId: 'f' }, ts, INBOX, 'manual', NOW, new Set(['a', 'b', 'secret']), { lists, excluded: true });
+    expect(d.sections.flatMap((s) => ids(s.tasks))).toEqual(['b1', 'a1', 'secret1']);
+  });
+});

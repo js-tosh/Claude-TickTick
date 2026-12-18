@@ -22,6 +22,8 @@ export interface Settings {
   widgetOpacity: number;
   /** Home-screen widgets: light or dark, or the same as the app. */
   widgetTheme: WidgetTheme;
+  /** The + popup of a home-screen widget: Enter adds the task and keeps the popup open for the next one. */
+  widgetEnterKeepsOpen: boolean;
   /** The language handwriting is read in when turned into text. */
   inkLanguage: InkLanguage;
 }
@@ -59,6 +61,7 @@ const defaults: Settings = {
   calendarIds: null,
   widgetOpacity: 100,
   widgetTheme: 'app',
+  widgetEnterKeepsOpen: false,
   inkLanguage: phoneInkLanguage(),
 };
 
@@ -79,6 +82,7 @@ function load(): Settings {
       calendarIds,
       widgetOpacity: clampOpacity(v.widgetOpacity),
       widgetTheme: WIDGET_THEMES.some((t) => t.id === v.widgetTheme) ? (v.widgetTheme as WidgetTheme) : 'app',
+      widgetEnterKeepsOpen: v.widgetEnterKeepsOpen === true,
       inkLanguage: v.inkLanguage === 'en' || v.inkLanguage === 'es' ? v.inkLanguage : phoneInkLanguage(),
     };
   } catch {

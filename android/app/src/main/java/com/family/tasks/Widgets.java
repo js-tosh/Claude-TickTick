@@ -336,6 +336,9 @@ final class Widgets {
         rv.setTextColor(R.id.widget_title, k.text);
         rv.setInt(R.id.widget_add_bg, "setColorFilter", k.accent);
         rv.setTextColor(R.id.widget_add_glyph, k.accentText);
+        // Open this view (folder, list, Today, ...) in the app.
+        rv.setInt(R.id.widget_open, "setColorFilter", k.muted);
+        rv.setOnClickPendingIntent(R.id.widget_open, act(c, id * 1000 + 4, "open", "launchAction", "openView", "viewKey", key));
         rv.setTextColor(R.id.widget_empty, k.muted);
         rv.setTextViewText(R.id.widget_empty, "Nothing here. Tap + to add a task.");
         // Today and the next 7 days start with today as the due date; a list starts in that list.

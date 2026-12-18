@@ -31,7 +31,7 @@ const SORT_LABELS: Record<SortBy, string> = {
 export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) {
   const ui = useUI();
   const { view, sortBy, setSortBy, showCompleted, setShowCompleted, openDialog, setSidebarOpen } = ui;
-  const data = useViewData(view, tasks, inbox.id, sortBy, privateLists);
+  const data = useViewData(view, tasks, inbox.id, sortBy, privateLists, lists, folders);
   const [sheetOpen, setSheetOpen] = useState(false);
   // A widget's + button opens the app straight into quick add.
   useEffect(() => {
@@ -42,6 +42,11 @@ export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) 
 
   const currentList = view.kind === 'list' ? lists.find((l) => l.id === view.listId) : view.kind === 'inbox' ? inbox : undefined;
   const folder = currentList?.folderId ? folders.find((f) => f.id === currentList.folderId) : undefined;
+  // A folder view adds to its first list you can edit.
+  const currentFolder = view.kind === 'folder' ? folders.find((f) => f.id === view.folderId) : undefined;
+  const folderTarget = currentFolder
+    ? lists.filter((l) => l.folderId === currentFolder.id && canEditList(l)).sort((a, b) => a.sortOrder - b.sortOrder)[0]
+    : undefined;
 
   const title = useMemo(() => {
     switch (view.kind) {
@@ -61,15 +66,17 @@ export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) 
         return 'Assigned to me';
       case 'list':
         return currentList?.name ?? 'List';
+      case 'folder':
+        return currentFolder?.name ?? 'Folder';
       case 'tag':
         return `#${view.tag}`;
       case 'search':
         return `Search: ${view.query}`;
     }
-  }, [view, currentList]);
+  }, [view, currentList, currentFolder]);
 
   // Where quick-added tasks go and which defaults they get.
-  const quickAddListId = currentList?.id ?? inbox.id;
+  const quickAddListId = currentList?.id ?? folderTarget?.id ?? inbox.id;
   const quickDefaults =
     view.kind === 'today' || view.kind === 'week'
       ? { dueDate: todayKey() }
@@ -77,7 +84,7 @@ export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) 
         ? { tags: [view.tag] }
         : undefined;
   const viewOnly = !!currentList && !canEditList(currentList);
-  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'wontdo' && view.kind !== 'assigned' && view.kind !== 'search' && !viewOnly;
+  const canQuickAdd = view.kind !== 'completed' && view.kind !== 'wontdo' && view.kind !== 'assigned' && view.kind !== 'search' && !viewOnly && (view.kind !== 'folder' || !!folderTarget);
 
   const emptyMessage = (() => {
     switch (view.kind) {
@@ -95,6 +102,8 @@ export function MainPane({ tasks, lists, folders, inbox, privateLists }: Props) 
         return 'No tasks match your search.';
       case 'tag':
         return 'No tasks with this tag.';
+      case 'folder':
+        return 'No open tasks in this folder.';
       default:
         return 'No tasks yet. Add one above.';
     }

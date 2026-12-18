@@ -4385,6 +4385,10 @@ button.session-main:hover {
   flex-direction: column;
   gap: 10px;
 }
+/* The form scrolls; its parts keep their size (otherwise the title shrinks to nothing when it gets long). */
+.new-task-body > * {
+  flex-shrink: 0;
+}
 .new-task-title {
   width: 100%;
   background: transparent;

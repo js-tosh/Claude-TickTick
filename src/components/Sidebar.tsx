@@ -44,6 +44,7 @@ function sameView(a: View, b: View): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'list' && b.kind === 'list') return a.listId === b.listId;
   if (a.kind === 'tag' && b.kind === 'tag') return a.tag === b.tag;
+  if (a.kind === 'folder' && b.kind === 'folder') return a.folderId === b.folderId;
   return true;
 }
 
@@ -500,15 +501,17 @@ function LocationSection({
 
 /** A folder in the side panel: tap to open or close it; hold and drag to move it among the folders. */
 function FolderRow({ folder: f, openCount, onDeleteFolder }: { folder: Folder; openCount: number; onDeleteFolder: (f: Folder) => void }) {
-  const { openDialog } = useUI();
+  const { openDialog, setView, view } = useUI();
   const onDrop = useContext(DropContext);
   const location = placeOf(f);
+  const showAll = { label: 'Show all tasks', onSelect: () => setView({ kind: 'folder', folderId: f.id }) };
+  const active = sameView(view, { kind: 'folder', folderId: f.id });
   const press = useHoldToDrag({ onDrop: (target, place) => onDrop('folder', f.id, target, place) });
   return (
     <div className="nav-row" data-drag-id={f.id} data-drag-kind="folder" data-drag-place={location}>
       <button
         type="button"
-        className="nav-item folder-toggle"
+        className={`nav-item folder-toggle${active ? ' active' : ''}`}
         onClick={() => updateFolder(f.id, { collapsed: !f.collapsed })}
         aria-expanded={!f.collapsed}
         {...press}
@@ -533,11 +536,13 @@ function FolderRow({ folder: f, openCount, onDeleteFolder }: { folder: Folder; o
         items={
           locationOf(f) === 'shared'
             ? [
+                showAll,
                 { label: 'Sharing…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
                 excludeItem('folder', f),
                 { label: 'Leave folder', danger: true, onSelect: () => onDeleteFolder(f) },
               ]
             : [
+                showAll,
                 { label: 'New list in folder', onSelect: () => openDialog({ kind: 'list', folderId: f.id, location }) },
                 { label: 'Share…', onSelect: () => openDialog({ kind: 'share', target: 'folder', id: f.id }) },
                 { label: 'Edit folder', onSelect: () => openDialog({ kind: 'folder', folderId: f.id }) },

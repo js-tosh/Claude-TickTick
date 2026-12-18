@@ -10,10 +10,19 @@ import { isNative } from '../lib/platform';
 import { isEventId } from '../lib/eventReminders';
 import { openEventFromId } from './eventReminders';
 import { getFocusSnapshot, startFocus } from './focusTimer';
-import { useUI, type Tab } from './ui';
+import { useUI, type Tab, type View } from './ui';
+
+/** A widget's view key (lib/widgetData.ts) as a view in the app; unknown keys open the Inbox. */
+export function viewFromKey(key: string | undefined): View {
+  if (!key) return { kind: 'inbox' };
+  if (key.startsWith('list:')) return { kind: 'list', listId: key.slice(5) };
+  if (key.startsWith('folder:')) return { kind: 'folder', folderId: key.slice(7) };
+  if (key === 'today' || key === 'week' || key === 'all') return { kind: key };
+  return { kind: 'inbox' };
+}
 
 export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: string | null) => void) {
-  const { openDialog } = useUI();
+  const { openDialog, setView } = useUI();
   useEffect(() => {
     if (!isNative) return;
     let off: (() => void) | null = null;
@@ -43,6 +52,16 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
           const habit = a.habitId ? await db.habits.get(a.habitId) : undefined;
           const activity = habit?.name || getFocusSnapshot().lastActivity || (await db.focusSessions.orderBy('startedAt').last())?.activity || 'Focus';
           startFocus({ activity, mode: 'endless', habitId: habit?.id ?? null });
+          break;
+        }
+        case 'openView': {
+          // A widget's "open in app": its folder, list or view (gone since? the Inbox).
+          let v = viewFromKey(a.viewKey);
+          if (v.kind === 'list' && !(await db.lists.get(v.listId))) v = { kind: 'inbox' };
+          if (v.kind === 'folder' && !(await db.folders.get(v.folderId))) v = { kind: 'inbox' };
+          setTab('tasks');
+          selectTask(null);
+          setView(v);
           break;
         }
         case 'openFocus':
@@ -78,5 +97,5 @@ export function useLaunchActions(setTab: (t: Tab) => void, selectTask: (id: stri
       cancelled = true;
       off?.();
     };
-  }, [setTab, selectTask, openDialog]);
+  }, [setTab, selectTask, openDialog, setView]);
 }

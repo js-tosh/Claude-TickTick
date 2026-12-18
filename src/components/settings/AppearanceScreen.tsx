@@ -1,10 +1,9 @@
 import { PALETTES, useUI, type Theme } from '../../state/ui';
 import { decorImage, paletteDef, widgetAccent, type PaletteDef } from '../../lib/palettes';
 import { updateSettings, useSettings, WIDGET_THEMES } from '../../state/settings';
-import { isNative } from '../../lib/platform';
 import { MoonIcon, SunIcon } from '../Icons';
 
-/** Light or dark, the colours, and (in the Android app) how the home-screen widgets look. */
+/** Light or dark, and the colours. (How the widgets look is under Settings → Widgets.) */
 export function AppearanceScreen() {
   const { theme, setTheme, palette } = useUI();
   return (
@@ -24,7 +23,6 @@ export function AppearanceScreen() {
       {paletteDef(palette).alwaysDark && theme !== 'dark' && <p className="muted small">Midnight is always dark, whatever the Theme above.</p>}
       <PaletteGroup title="Colours" items={PALETTES.filter((p) => p.group === 'colours')} />
       <PaletteGroup title="Themed" items={PALETTES.filter((p) => p.group === 'themed')} />
-      {isNative && <WidgetLook />}
     </>
   );
 }

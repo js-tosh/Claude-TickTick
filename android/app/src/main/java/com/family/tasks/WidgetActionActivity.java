@@ -63,7 +63,7 @@ public class WidgetActionActivity extends Activity {
     private void open(Intent in) {
         Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (launch == null) launch = new Intent(this, MainActivity.class);
-        for (String key : new String[] { "launchAction", "taskId", "habitId" }) {
+        for (String key : new String[] { "launchAction", "taskId", "habitId", "viewKey" }) {
             String value = in.getStringExtra(key);
             if (value != null) launch.putExtra(key, value);
         }
