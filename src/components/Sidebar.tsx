@@ -4,7 +4,7 @@ import type { Counts, TagInfo } from '../hooks/useData';
 import { useUI, type View } from '../state/ui';
 import { deleteFolder, deleteList, moveLists, placeAmong, reorderFolders, reorderLists, setExcludeFromAll, updateFolder } from '../db/repo';
 import { useBackHandler } from '../lib/backStack';
-import { useHoldToDrag } from '../lib/useHoldToDrag';
+import { blockScrollWhileHeld, useHoldToDrag } from '../lib/useHoldToDrag';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import {
@@ -140,6 +140,9 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
   const lastNonSearch = useRef<View>(view.kind === 'search' ? { kind: 'inbox' } : view);
 
   useBackHandler(sidebarOpen, () => setSidebarOpen(false));
+  // A held folder or list drags; the panel must not scroll under it.
+  const scrollRef = useRef<HTMLElement>(null);
+  useEffect(() => (scrollRef.current ? blockScrollWhileHeld(scrollRef.current) : undefined), []);
 
   useEffect(() => {
     if (view.kind !== 'search') {
@@ -225,7 +228,7 @@ export function Sidebar({ folders, lists, tags, counts }: Props) {
           </button>
         </div>
 
-        <nav className="sidebar-scroll">
+        <nav className="sidebar-scroll" ref={scrollRef}>
           <InvitationsCard />
           {isNative && (
             <div className="nav-group">

@@ -20,6 +20,22 @@ export interface HoldToDragOptions {
 }
 
 const HOLD_MS = 450;
+
+/** How many rows are held right now (see blockScrollWhileHeld). */
+let held = 0;
+
+/**
+ * Lets a held row be dragged instead of scrolling `scroller` (the side panel). The phone
+ * decides when a finger touches down whether its moves may stop a scroll, so the listener
+ * that stops it has to be there already, not added once the hold completes.
+ */
+export function blockScrollWhileHeld(scroller: HTMLElement): () => void {
+  const onTouchMove = (e: TouchEvent) => {
+    if (held > 0 && e.cancelable) e.preventDefault();
+  };
+  scroller.addEventListener('touchmove', onTouchMove, { passive: false });
+  return () => scroller.removeEventListener('touchmove', onTouchMove);
+}
 const MOVE_TO_DRAG = 8;
 const SCROLL_EDGE = 48;
 
@@ -42,6 +58,7 @@ export function useHoldToDrag(opts: HoldToDragOptions) {
 
   const finish = (drop: boolean) => {
     cleanupRef.current();
+    if (armed.current) held = Math.max(0, held - 1);
     if (dragging.current && drop) latest.current.onDrop(target.current?.el ?? null, target.current?.place ?? 'after');
     if (armed.current) {
       // The click that follows a hold or a drag is not a tap.
@@ -96,6 +113,7 @@ export function useHoldToDrag(opts: HoldToDragOptions) {
   const arm = () => {
     timer.current = null;
     armed.current = true;
+    held++;
     try {
       navigator.vibrate?.(14);
     } catch {
@@ -123,6 +141,8 @@ export function useHoldToDrag(opts: HoldToDragOptions) {
   useEffect(
     () => () => {
       cancelHold();
+      if (armed.current) held = Math.max(0, held - 1);
+      armed.current = false;
       cleanupRef.current();
       document.body.classList.remove('reordering');
     },

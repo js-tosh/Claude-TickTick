@@ -63,11 +63,11 @@ export default function App() {
     void ensureInbox();
   }, []);
 
-  // If the current list was deleted (or the saved view points at a missing list) fall back to Inbox.
+  // If the current list or folder was deleted (or the saved view points at a missing one) fall back to Inbox.
   useEffect(() => {
-    if (!lists) return;
-    if (view.kind === 'list' && !lists.some((l) => l.id === view.listId)) setView({ kind: 'inbox' });
-  }, [lists, view, setView]);
+    if (lists && view.kind === 'list' && !lists.some((l) => l.id === view.listId)) setView({ kind: 'inbox' });
+    if (folders && view.kind === 'folder' && !folders.some((f) => f.id === view.folderId)) setView({ kind: 'inbox' });
+  }, [lists, folders, view, setView]);
 
   // Escape closes the detail panel when no dialog is open (dialogs handle their own Escape).
   useEffect(() => {
