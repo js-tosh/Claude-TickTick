@@ -271,7 +271,7 @@ export function buildWidgetData(input: WidgetInput): WidgetData {
     enterAction: input.enterAction ?? 'notes',
     doneSound: input.doneSound === true,
     today,
-    lists: input.lists.map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
+    lists: [...input.lists].sort((a, b) => a.sortOrder - b.sortOrder).map((l) => ({ id: l.id, name: l.name, folderId: l.folderId, location: locationOf(l), isInbox: l.isInbox, ...(l.access === 'view' ? { ro: true } : {}) })),
     folders: input.folders.map((f) => ({ id: f.id, name: f.name, location: locationOf(f) })),
     views,
     dated,

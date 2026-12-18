@@ -227,3 +227,10 @@ describe('buildWidgetData: the + popup', () => {
     expect([set.enterAction, set.doneSound]).toEqual(['keepOpen', true]);
   });
 });
+
+describe('buildWidgetData: lists for the + popup', () => {
+  it('come in the side panel order, so a folder widget adds to its top list', () => {
+    const lists = [list({ id: 'b', sortOrder: 2, folderId: 'f' }), list({ id: 'inbox', isInbox: true, sortOrder: 0 }), list({ id: 'a', sortOrder: 1, folderId: 'f' })];
+    expect(buildWidgetData({ ...base, tasks: [], lists, folders: [folder({ id: 'f' })] }).lists.map((l) => l.id)).toEqual(['inbox', 'a', 'b']);
+  });
+});

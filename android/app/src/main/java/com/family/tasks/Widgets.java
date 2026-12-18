@@ -324,6 +324,22 @@ final class Widgets {
         }
     }
 
+    /**
+     * Where the + of a task widget adds: its list, or for a folder the folder's top list
+     * (the first in the side panel's order that I can add to); otherwise null (the Inbox).
+     */
+    static String addTarget(JSONObject data, String key) {
+        if (key.startsWith("list:")) return key.substring(5);
+        if (!key.startsWith("folder:")) return null;
+        String folderId = key.substring(7);
+        JSONArray lists = data.optJSONArray("lists");
+        for (int i = 0; lists != null && i < lists.length(); i++) {
+            JSONObject l = lists.optJSONObject(i);
+            if (l != null && folderId.equals(l.optString("folderId")) && !l.optBoolean("ro")) return l.optString("id");
+        }
+        return null;
+    }
+
     private static RemoteViews buildList(Context c, int id, String type, Colors k) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_tasks);
         boolean week = TYPE_WEEK.equals(type);
@@ -343,7 +359,7 @@ final class Widgets {
         rv.setTextViewText(R.id.widget_empty, "Nothing here. Tap + to add a task.");
         // Today and the next 7 days start with today as the due date; a list starts in that list.
         boolean dueToday = week || "today".equals(key);
-        rv.setOnClickPendingIntent(R.id.widget_add, quickAdd(c, id * 1000 + 1, key.startsWith("list:") ? key.substring(5) : null, dueToday));
+        rv.setOnClickPendingIntent(R.id.widget_add, quickAdd(c, id * 1000 + 1, addTarget(WidgetStore.data(c), key), dueToday));
         if (week) {
             rv.setOnClickPendingIntent(R.id.widget_title, act(c, id * 1000 + 2, "open", "launchAction", "openTasks"));
         } else {

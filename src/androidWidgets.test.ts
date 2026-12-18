@@ -164,3 +164,11 @@ describe('the focus widget works on its own', () => {
     expect(java('NotificationActions.java')).toContain('"next".equals(actionId)');
   });
 });
+
+describe('a folder widget’s +', () => {
+  it('starts in the folder’s top list (one I can add to), not the Inbox', () => {
+    const w = Object.entries(sources).find(([path]) => path.endsWith('/Widgets.java'))![1];
+    expect(w).toContain('quickAdd(c, id * 1000 + 1, addTarget(WidgetStore.data(c), key), dueToday)');
+    expect(w).toMatch(/folderId\.equals\(l\.optString\("folderId"\)\) && !l\.optBoolean\("ro"\)/);
+  });
+});
