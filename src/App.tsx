@@ -28,6 +28,7 @@ import {
 import { notifyAssigned } from './lib/notifications';
 import { firstName, membersOf, nameOn, newAssignments, remindsHere } from './lib/people';
 import { announcedHere, announcedInBackground, watchAssignments } from './lib/assignmentWatch';
+import { registerPush } from './lib/push';
 import { locationOf, sharedWith } from './db/types';
 import { useAuth } from './cloud';
 import { setTaskDone, snoozeTask } from './db/repo';
@@ -230,6 +231,11 @@ function AssignmentNotices({ tasks, lists }: { tasks: Task[]; lists: List[] }) {
     return { uid: user.uid, shared, names, key: `${user.uid}|${shared.join(',')}|${JSON.stringify(names)}` };
   }, [user, lists]);
   const watchKey = watch?.key ?? '';
+  // Push notifications: save this phone's address for the account (each start: it can change).
+  const pushUid = user?.uid ?? '';
+  useEffect(() => {
+    if (isNative && pushUid) void registerPush(pushUid);
+  }, [pushUid]);
   useEffect(() => {
     // Not signed in (yet): leave it as it is. Signing out stops it (signOutAndClear).
     if (!isNative || !watch) return;

@@ -383,6 +383,22 @@ public class FocusAlarmPlugin extends Plugin {
 
     /** Assignments already announced (here or by the background check): task id → when assigned. */
     @PluginMethod
+    public void pushToken(PluginCall call) {
+        // This phone's push address (PushService.java), for the app to save in the cloud.
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .addOnSuccessListener(token -> {
+                    JSObject out = new JSObject();
+                    out.put("token", token == null ? "" : token);
+                    call.resolve(out);
+                })
+                .addOnFailureListener(e -> call.reject("No push address: " + e.getMessage()));
+        } catch (Exception e) {
+            call.reject("No push address: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void assignmentsSeen(PluginCall call) {
         JSObject out = new JSObject();
         try {

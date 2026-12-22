@@ -20,3 +20,6 @@ android/capacitor-cordova-android-plugins
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Cloud Functions: settings written at deploy time (scripts/deploy-push.sh)
+functions/.env

@@ -203,6 +203,20 @@ service cloud.firestore {
         && (resource.data.ownerId == request.auth.uid || (verified() && resource.data.email == myEmail()));
     }
 
+    // ---- push addresses: one per phone, named by its address (src/lib/push.ts) ------------------
+    // The server (functions/index.js) reads them to send "X assigned you a task". A phone saves its
+    // own address for whoever is signed in on it (a new sign-in on that phone takes it over); only
+    // that person can see or remove it.
+    match /fcmTokens/{token} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn()
+        && token.size() <= 1000
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'platform', 'updatedAt'])
+        && request.resource.data.platform in ['android']
+        && request.resource.data.updatedAt is number;
+    }
+
     // Everything else stays closed.
   }
 }

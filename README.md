@@ -252,11 +252,9 @@ In a shared list, open a task and pick **Assigned to**: anyone who can edit the
 list (or yourself). The row shows **@Name**, and **Assigned to me** in the side panel
 lists what others gave you.
 
-- The person gets a notification, "Jose assigned you a task". With the app open it
-  comes at once; with it closed, the phone checks about every 15 minutes (Android
-  can wait longer while the phone is idle, and battery savers can stop it: allow
-  the app to run in the background in Settings → Notifications & sounds). Instant delivery to a closed
-  app would need a push server, which the free Firebase plan doesn't include.
+- The person gets a notification, "Jose assigned you a task", within seconds, even
+  with the app closed (push notifications: see [docs/PUSH_NOTIFICATIONS.md](docs/PUSH_NOTIFICATIONS.md),
+  deployed once). As a backup the phone also checks about every 15 minutes.
 - **Only the assignee's phone rings** for its reminders. While nobody is assigned,
   only the phone of whoever created the task rings.
 - A repeating task keeps its assignee on its next date.

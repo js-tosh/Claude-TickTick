@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { autoGrow } from '../lib/autoGrow';
 import { useBackHandler } from '../lib/backStack';
 import { useDraft } from '../hooks/useDraft';
 import type { Folder, ItemKind, List, Priority, Repeat, Task } from '../db/types';
@@ -548,8 +549,7 @@ function TitleEditor({ task }: { task: Task }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    autoGrow(el);
   }, [value]);
 
   const commit = () => {

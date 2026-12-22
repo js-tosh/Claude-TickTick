@@ -69,6 +69,8 @@ export interface FocusAlarmPlugin {
   markAssignmentsSeen(options: { seen: Record<string, number> }): Promise<void>;
   /** Assignments announced already, here or by that check: task id → when it was assigned. */
   assignmentsSeen(): Promise<{ seen: Record<string, number> }>;
+  /** This phone's push address (Firebase Cloud Messaging), for src/lib/push.ts. */
+  pushToken(): Promise<{ token: string }>;
   addListener(event: 'queuedActions', fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: 'launchAction', fn: (launch: LaunchAction) => void): Promise<PluginListenerHandle>;
 }
@@ -186,6 +188,7 @@ const webStub: FocusAlarmPlugin = {
   setAssignmentWatch: async () => undefined,
   markAssignmentsSeen: async () => undefined,
   assignmentsSeen: async () => ({ seen: {} }),
+  pushToken: async () => ({ token: '' }),
   openFile: async () => undefined,
   addListener: async () => ({ remove: async () => undefined }),
 };

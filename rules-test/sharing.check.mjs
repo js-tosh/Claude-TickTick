@@ -414,3 +414,29 @@ describe('attachments', () => {
     await assertFails(bob().collection('attachmentParts').doc('A_0').get());
   });
 });
+
+describe('push addresses', () => {
+  const tok = (uid, extra = {}) => ({ uid, platform: 'android', updatedAt: 1, ...extra });
+  it('a phone saves its own address for whoever is signed in, and only they see or remove it', async () => {
+    await seed(async () => undefined);
+    await assertSucceeds(alice().collection('fcmTokens').doc('T1').set(tok('alice')));
+    await assertSucceeds(alice().collection('fcmTokens').doc('T1').get());
+    await assertFails(bob().collection('fcmTokens').doc('T1').get());
+    await assertFails(bob().collection('fcmTokens').doc('T1').delete());
+    await assertFails(bob().collection('fcmTokens').where('uid', '==', 'alice').get());
+    await assertSucceeds(alice().collection('fcmTokens').doc('T1').delete());
+  });
+  it('cannot be saved for someone else, or with other fields', async () => {
+    await seed(async () => undefined);
+    await assertFails(bob().collection('fcmTokens').doc('T2').set(tok('alice')));
+    await assertFails(alice().collection('fcmTokens').doc('T2').set(tok('alice', { extra: 1 })));
+    await assertFails(alice().collection('fcmTokens').doc('T2').set(tok('alice', { platform: 'ios' })));
+    await assertFails(env.unauthenticatedContext().firestore().collection('fcmTokens').doc('T2').set(tok('alice')));
+  });
+  it('a new sign-in on the same phone takes the address over', async () => {
+    await seed(async () => undefined);
+    await assertSucceeds(alice().collection('fcmTokens').doc('T3').set(tok('alice')));
+    await assertSucceeds(bob().collection('fcmTokens').doc('T3').set(tok('bob', { updatedAt: 2 })));
+    await assertFails(alice().collection('fcmTokens').doc('T3').get());
+  });
+});

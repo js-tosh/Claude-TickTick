@@ -214,6 +214,14 @@
 
         <!-- Notification buttons that work without opening the app (watch, lock screen). -->
         <receiver android:name=".NotificationActions" android:exported="false" />
+        <!-- Push messages: "X assigned you a task", at once (PushService.java). -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Looks for tasks newly assigned to you while the app is closed (AssignmentCheck.java). -->
         <service
             android:name=".AssignmentCheck"

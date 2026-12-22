@@ -19,6 +19,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import org.json.JSONArray;
@@ -193,6 +194,13 @@ public class AssignmentCheck extends JobService {
         return out;
     }
 
+    /** A push message from the server: announce it, if it is for the account signed in here. */
+    static void announcePush(Context c, String assigneeId, JSONObject task) throws Exception {
+        String uid = prefs(c).getString("uid", "");
+        if (uid.isEmpty() || !uid.equals(assigneeId)) return; // signed out, or someone else signed in since
+        announce(c, uid, Collections.singletonList(task), System.currentTimeMillis());
+    }
+
     /** Post a notification for each assignment that is new here; remember them. */
     static synchronized void announce(Context c, String uid, List<JSONObject> tasks, long now) throws Exception {
         SharedPreferences p = prefs(c);
@@ -208,7 +216,9 @@ public class AssignmentCheck extends JobService {
             if (seen.optLong(id, 0) >= at) continue;
             seen.put(id, at);
             changed = true;
-            if (nm != null) nm.notify(notificationId(id), notification(c, id, t.optString("title"), names.optString(by, "Someone")));
+            String byName = t.optString("byName", "");
+            if (byName.isEmpty()) byName = names.optString(by, "Someone");
+            if (nm != null) nm.notify(notificationId(id), notification(c, id, t.optString("title"), byName));
         }
         if (changed) p.edit().putString("seen", seen.toString()).apply();
     }

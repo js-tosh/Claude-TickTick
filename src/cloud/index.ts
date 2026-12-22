@@ -8,6 +8,7 @@ import { startInvites, stopInvites } from './invites';
 import { flushSync, forgetAccount, purgeCloudData, startSync, stopSync, unsyncedCount } from './sync';
 import { setCurrentAccount } from '../db/repo';
 import { watchAssignments } from '../lib/assignmentWatch';
+import { unregisterPush } from '../lib/push';
 
 export {
   useAuth,
@@ -74,6 +75,8 @@ export async function signOutAndClear(): Promise<void> {
   await flushSync(6000);
   stopSync();
   await purgeCloudData();
+  // This phone stops getting this account's push notifications (while still signed in, so it may).
+  await unregisterPush();
   forgetAccount();
   // The phone stops looking for tasks assigned to this account.
   await watchAssignments(null);

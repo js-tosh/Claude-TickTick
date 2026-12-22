@@ -3,6 +3,7 @@ import { useDraft } from '../hooks/useDraft';
 import { updateTask } from '../db/repo';
 import { isNote, type Task } from '../db/types';
 import { useSettleOnLeave } from './editSession';
+import { autoGrow } from '../lib/autoGrow';
 
 /** A task's notes, or a note's text: grows with what is typed and saves itself. */
 export function NotesEditor({ task, placeholder = 'Add notes…', minHeight = 72 }: { task: Task; placeholder?: string; minHeight?: number }) {
@@ -12,8 +13,7 @@ export function NotesEditor({ task, placeholder = 'Add notes…', minHeight = 72
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+    autoGrow(el, minHeight);
   }, [value, minHeight]);
   return (
     <textarea

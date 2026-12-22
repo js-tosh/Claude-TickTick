@@ -69,11 +69,11 @@ describe('attachments', () => {
 
   it('move on to the next occurrence of a repeating task', async () => {
     const inbox = await ensureInbox();
-    const t = await createTask({ listId: inbox.id, title: 'Water plants', dueDate: '2026-12-14', repeat: 'weekly' });
+    const t = await createTask({ listId: inbox.id, title: 'Water plants', dueDate: '2099-01-05', repeat: 'weekly' });
     await addAttachments(t.id, [file('plants.jpg', 'image/jpeg', bytes(9))]);
     await setTaskDone(t.id, true);
     const next = (await db.tasks.toArray()).find((x) => x.id !== t.id && x.title === 'Water plants');
-    expect(next?.dueDate).toBe('2026-12-21');
+    expect(next?.dueDate).toBe('2099-01-12');
     expect((await attachmentsOf(next!.id)).map((a) => a.name)).toEqual(['plants.jpg']);
     expect(await attachmentsOf(t.id)).toEqual([]);
   });

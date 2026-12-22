@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { autoGrow } from '../lib/autoGrow';
 import type { Folder, List, Task } from '../db/types';
 import { isNote, NEW_NOTE_TITLE, NEW_TASK_TITLE } from '../db/types';
 import { deleteTask, updateTask } from '../db/repo';
@@ -162,8 +163,7 @@ function TitleField({ task, onEnter }: { task: Task; onEnter: () => void }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    autoGrow(el);
   }, [value]);
   return (
     <textarea
