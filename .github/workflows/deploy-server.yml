@@ -1,0 +1,70 @@
+# Deploys the push-notification server code (functions/) and the security rules (firestore.rules)
+# to Firebase, with the same service-account key as the web version (FIREBASE_SERVICE_ACCOUNT).
+# That service account needs the Owner role on the project (docs/PUSH_NOTIFICATIONS.md).
+#
+# Runs when the server code or the rules change, or by hand (Actions -> Deploy server -> Run workflow).
+name: Deploy server
+
+on:
+  push:
+    branches: [main, claude/ticktick-todo-app-8sbqs4]
+    paths:
+      - 'functions/**'
+      - 'firestore.rules'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: just-task-it-87482
+  FIREBASE: npx --yes firebase-tools@15.38.1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use the service account
+        if: env.FIREBASE_SA != ''
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          # Which account this is (not secret): the one that needs the Owner role.
+          node -e "console.log('Service account: ' + require(process.argv[1]).client_email)" "$RUNNER_TEMP/sa.json"
+      - name: Pick the region (where the database is)
+        if: env.FIREBASE_SA != ''
+        run: |
+          LOCATION=$($FIREBASE firestore:databases:get "(default)" --project "$PROJECT" --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);console.log((j.result||j).locationId||'')}catch{console.log('')}})")
+          case "$LOCATION" in
+            nam5|'') REGION=us-central1 ;;
+            eur3) REGION=europe-west1 ;;
+            *) REGION="$LOCATION" ;;
+          esac
+          echo "Database location: ${LOCATION:-unknown} -> functions region: $REGION"
+          echo "TASKS_REGION=$REGION" > functions/.env
+      - name: Install the server code's packages
+        if: env.FIREBASE_SA != ''
+        run: cd functions && npm ci --no-audit --no-fund
+      - name: Deploy
+        if: env.FIREBASE_SA != ''
+        run: |
+          deploy() { $FIREBASE deploy --only functions,firestore:rules --project "$PROJECT" --force --non-interactive; }
+          if ! deploy; then
+            # The very first deploy sets up Google's permissions, which can take a minute or two to apply.
+            echo "First try did not finish; trying again in 2 minutes."
+            sleep 120
+            deploy
+          fi
+      - name: No deploy (secret missing)
+        if: env.FIREBASE_SA == ''
+        run: echo "FIREBASE_SERVICE_ACCOUNT is not set, so nothing was deployed."

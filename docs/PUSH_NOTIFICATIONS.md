@@ -22,6 +22,16 @@ example 1 USD) is a good safety net.
 
 ## Deploy the server code
 
+GitHub does it: the **Deploy server** workflow (`.github/workflows/deploy-server.yml`) runs when
+`functions/` or `firestore.rules` change, or by hand from the Actions tab. It uses the same
+service-account key as the web version, which needs the **Owner** role:
+
+1. Open https://console.cloud.google.com/iam-admin/iam?project=just-task-it-87482
+2. Find the service account named like `github-action-...@just-task-it-87482.iam.gserviceaccount.com`.
+3. Click the pencil next to it, **Add another role**, choose **Basic → Owner**, **Save**.
+
+### Or by hand, from Cloud Shell
+
 Do this once, and again only if `functions/` changes.
 
 1. Open https://shell.cloud.google.com while signed in with the Google account that owns the
