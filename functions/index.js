@@ -7,7 +7,8 @@
  * fcmTokens/{token}: src/lib/push.ts). The phone shows the notification itself
  * (PushService.java), the same one the app shows, so it is never shown twice.
  *
- * Deploy: scripts/deploy-push.sh (see docs/PUSH_NOTIFICATIONS.md).
+ * Deployed by GitHub (.github/workflows/deploy-server.yml) whenever this folder changes;
+ * by hand: scripts/deploy-push.sh (see docs/PUSH_NOTIFICATIONS.md).
  */
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
