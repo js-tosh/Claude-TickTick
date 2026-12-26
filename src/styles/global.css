@@ -4817,3 +4817,18 @@ button.session-main:hover {
 .radio-row-help {
   display: block;
 }
+
+/* Settings → Account: deleting the account, tucked away under its own heading. */
+.account-danger {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.account-danger summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.account-danger[open] summary {
+  margin-bottom: 8px;
+}

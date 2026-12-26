@@ -441,24 +441,32 @@ public class FocusAlarmPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** Show Android's "Let this app always run in background?" prompt (or its settings page). */
+    /**
+     * The app's page in Android settings, where Battery → Unrestricted lets reminders ring while
+     * the app is closed. (Asking with Android's own prompt needs a permission Google Play only
+     * allows for a few kinds of apps.)
+     */
     @PluginMethod
     public void requestUnrestricted(PluginCall call) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        openAppDetails(call);
+    }
+
+    /** Android 12+: the "Alarms & reminders" switch for this app, so reminders ring on the minute. */
+    @PluginMethod
+    public void requestExactAlarms(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             call.resolve();
             return;
         }
-        Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        Intent ask = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
         ask.setData(Uri.parse("package:" + getContext().getPackageName()));
         ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             getContext().startActivity(ask);
             call.resolve();
-            return;
-        } catch (Exception ignored) {
-            // Some phones don't offer the prompt; fall back to the app's settings page.
+        } catch (Exception e) {
+            openAppDetails(call);
         }
-        openAppDetails(call);
     }
 
     /** The app's page in Android settings (battery, notifications, "pause app activity"). */

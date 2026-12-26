@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { pendingChanges, signOutAndClear, useAuth, useSyncStatus } from '../cloud';
+import { deleteAccountAndClear, pendingChanges, signOutAndClear, useAuth, useSyncStatus } from '../cloud';
 import { VerifyNotice } from './InvitationsCard';
 import { useUI } from '../state/ui';
 import { useAttachmentSyncStatus } from '../cloud/attachmentSync';
@@ -59,6 +59,25 @@ export function AccountSection() {
     });
   };
 
+  const deleteAccount = () =>
+    openDialog({
+      kind: 'confirm',
+      title: 'Delete your account?',
+      message:
+        'This permanently deletes your account and everything in your Cloud lists, including lists you shared: the people you shared them with lose them too. ' +
+        'You are taken off lists other people shared with you. Lists marked Local stay on this phone. This cannot be undone.',
+      confirmLabel: 'Delete account',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          await deleteAccountAndClear();
+          showToast('Your account was deleted');
+        } catch {
+          showToast('Could not delete the account. Check your connection and try again.');
+        }
+      },
+    });
+
   return (
     <>
       <p>
@@ -84,6 +103,15 @@ export function AccountSection() {
           Sign out
         </button>
       </div>
+      <details className="account-danger">
+        <summary>Delete account</summary>
+        <p className="muted small">
+          Deletes your account and your Cloud lists for good. To keep a copy first, use Settings → Backup &amp; data.
+        </p>
+        <button type="button" className="btn danger" onClick={deleteAccount}>
+          Delete my account…
+        </button>
+      </details>
     </>
   );
 }

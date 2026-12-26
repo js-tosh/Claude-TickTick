@@ -32,6 +32,16 @@ android {
             keyAlias System.getenv('TASKS_KEY_ALIAS') ?: 'family-tasks'
             keyPassword System.getenv('TASKS_KEY_PASSWORD') ?: 'family-tasks'
         }
+        // The Google Play upload key: only for the bundle (.aab) sent to Play, which re-signs
+        // the app with its own key. Kept private in GitHub Secrets (see docs/PLAY_STORE.md).
+        if (System.getenv('PLAY_UPLOAD_KEYSTORE')) {
+            play {
+                storeFile file(System.getenv('PLAY_UPLOAD_KEYSTORE'))
+                storePassword System.getenv('PLAY_UPLOAD_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PLAY_UPLOAD_KEY_ALIAS') ?: 'upload'
+                keyPassword System.getenv('PLAY_UPLOAD_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
@@ -39,7 +49,8 @@ android {
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.family
+            // The Play bundle uses the upload key; the APK for direct installs keeps the family key.
+            signingConfig System.getenv('PLAY_UPLOAD_KEYSTORE') ? signingConfigs.play : signingConfigs.family
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

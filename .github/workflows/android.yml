@@ -7,6 +7,9 @@
 #                  https://github.com/<owner>/<repo>/releases/download/android-preview/Tasks.apk
 # The APK is also attached to each workflow run as an artifact.
 #
+# With the secrets PLAY_UPLOAD_KEYSTORE_BASE64 and PLAY_UPLOAD_KEYSTORE_PASSWORD it also builds the
+# Google Play bundle (JustTaskit.aab), signed with that private upload key (docs/PLAY_STORE.md).
+#
 # All builds are signed with the same key (android/app/family-tasks.keystore), so a new
 # APK installs as an update over the old one and keeps the phone's data. To use a private
 # key instead, add repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
@@ -31,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      PLAY_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -78,6 +82,26 @@ jobs:
           path: Tasks.apk
           if-no-files-found: error
 
+      # Google Play: the same app as a bundle (.aab), signed with the private upload key.
+      # Only when the secrets exist (docs/PLAY_STORE.md); otherwise this is skipped.
+      - name: Build the Google Play bundle (only if the upload key secrets exist)
+        if: env.PLAY_KEYSTORE_B64 != ''
+        env:
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$PLAY_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          export PLAY_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.keystore"
+          (cd android && ./gradlew bundleRelease --no-daemon --stacktrace)
+          cp android/app/build/outputs/bundle/release/app-release.aab JustTaskit.aab
+          rm -f "$RUNNER_TEMP/upload.keystore"
+
+      - uses: actions/upload-artifact@v4
+        if: env.PLAY_KEYSTORE_B64 != ''
+        with:
+          name: JustTaskit-play-bundle
+          path: JustTaskit.aab
+          if-no-files-found: error
+
       - name: Publish the APK as a release download
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,4 +118,7 @@ jobs:
           Installing a newer build over an older one keeps all tasks, habits and focus history.
           NOTES
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" Tasks.apk --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md $FLAGS
+          FILES="Tasks.apk"
+          # The Play bundle goes to Google Play (Play Console → Test and release), not onto phones.
+          if [ -f JustTaskit.aab ]; then FILES="$FILES JustTaskit.aab"; fi
+          gh release create "$TAG" $FILES --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md $FLAGS

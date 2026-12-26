@@ -12,10 +12,13 @@
  */
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { getAuth } = require('firebase-admin/auth');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { assignmentNotice, nameOn, pushMessage } = require('./notify');
+const { deleteUserData } = require('./account');
 
 initializeApp();
 // The same region as the database (written to .env by scripts/deploy-push.sh).
@@ -43,4 +46,17 @@ exports.notifyAssignee = onDocumentWritten({ document: 'tasks/{taskId}', retry: 
   await Promise.all(
     result.responses.map((r, i) => (!r.success && r.error && GONE.has(r.error.code) ? phones.docs[i].ref.delete().catch(() => undefined) : null)),
   );
+});
+
+/**
+ * Settings → Account → Delete account: removes the signed-in person's cloud data (account.js)
+ * and then their sign-in. Called from the app (src/cloud/deleteAccount.ts).
+ */
+exports.deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const email = (request.auth.token && request.auth.token.email) || '';
+  await deleteUserData(getFirestore(), uid, email);
+  await getAuth().deleteUser(uid);
+  return { deleted: true };
 });

@@ -35,4 +35,6 @@ jobs:
           distribution: temurin
           java-version: 25
       - run: npm ci
+      # The server code's own library, for the account-deletion test (rules-test/account.check.mjs).
+      - run: cd functions && npm ci --no-audit --no-fund
       - run: npx --yes firebase-tools@latest emulators:exec --only firestore --project rules-check "npm run test:rules"

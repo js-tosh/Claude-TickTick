@@ -27,14 +27,19 @@ Open one of these links **on the phone**:
 Then tap the downloaded file. The first time, Android asks you to allow
 installing apps from your browser; allow it and tap **Install**.
 
+Publishing on Google Play (internal testing for the family, then public):
+[docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+
 To update later, install the new APK the same way. It installs over the old
 version and keeps all tasks, habits and focus history. (Uninstalling the app
 deletes its data, so export a backup first if you ever do.)
 
 On first use the app asks for permission to send notifications. Allow it:
 that is how the focus alarm rings with the screen off and how habit reminders
-arrive. It then asks to run in the background without battery restrictions;
-allow that too, or Android may hold back reminders while the app is closed.
+arrive. The first time you set a reminder, Android may also open **Alarms &
+reminders**: turn it on so reminders ring on the minute. If reminders still don't
+arrive while the app is closed, set the app's Battery to Unrestricted (Settings →
+Notifications & sounds has a button for it).
 **☰ → Settings → Notifications & sounds** shows the reminder status and can send a test
 reminder (close the app and wait a minute).
 
@@ -124,6 +129,11 @@ never leave the phone.
   moving it to Cloud uploads it with its tasks.
 - **Sign out** removes the Cloud lists from this phone (they stay in the account
   and come back when you sign in), after sending anything still waiting.
+- **Delete account** (at the bottom of the same page) deletes the account and its
+  Cloud lists for good, also for the people they were shared with, and takes you
+  off lists others shared with you. Local lists stay. The same steps are on the
+  website: <https://just-task-it-87482.web.app/delete-account>. Privacy policy:
+  <https://just-task-it-87482.web.app/privacy>.
 - Setup of the Firebase project: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md).
 
 ## Keeping things to their own list

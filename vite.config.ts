@@ -51,6 +51,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: `${base}index.html`,
+        // The privacy policy and account-deletion pages are their own pages, not the app.
+        navigateFallbackDenylist: [/^\/privacy/, /^\/delete-account/],
       },
     }),
   ],

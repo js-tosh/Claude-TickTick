@@ -34,6 +34,15 @@ export async function registerPush(uid: string): Promise<void> {
   }
 }
 
+/** The account is gone (its push addresses with it): just forget the one saved here. */
+export function forgetPushToken(): void {
+  try {
+    localStorage.removeItem(SAVED);
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Before signing out: this phone stops getting this account's notifications. */
 export async function unregisterPush(): Promise<void> {
   if (!isNative) return;

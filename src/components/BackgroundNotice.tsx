@@ -1,23 +1,35 @@
 import { useState } from 'react';
-import { requestUnrestricted, useBackgroundStatus } from '../lib/background';
+import { requestExactAlarms, requestUnrestricted, useBackgroundStatus } from '../lib/background';
 import { FocusAlarm } from '../lib/focusAlarmPlugin';
 import { sendTestReminder } from '../lib/notifications';
 import { isNative } from '../lib/platform';
 import { useUI } from '../state/ui';
 
 /**
- * Shown on Android when battery optimisation may hold back reminders while the
- * app is closed. Renders nothing when everything is fine (or on the web).
+ * Shown on Android when reminders may be late or held back while the app is closed.
+ * Renders nothing when everything is fine (or on the web).
  */
 export function BackgroundNotice() {
   const status = useBackgroundStatus();
-  if (!isNative || !status || status.unrestricted) return null;
+  if (!isNative || !status || (status.unrestricted && status.exactAlarms)) return null;
+  if (!status.exactAlarms) {
+    return (
+      <div className="bg-notice" role="note">
+        <span>Reminders may be a few minutes late until you allow alarms and reminders.</span>
+        <div className="btn-row">
+          <button type="button" className="btn small" onClick={() => void requestExactAlarms()}>
+            Allow
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="bg-notice" role="note">
-      <span>Android may hold back reminders while the app is closed.</span>
+      <span>Android may hold back reminders while the app is closed. In the app's settings, set Battery to Unrestricted.</span>
       <div className="btn-row">
         <button type="button" className="btn small" onClick={() => void requestUnrestricted()}>
-          Allow in background
+          Open settings
         </button>
       </div>
     </div>
@@ -44,6 +56,16 @@ export function ReminderSettings() {
   return (
     <>
       <p className="muted small">
+        Alarms &amp; reminders:{' '}
+        {status === null ? (
+          '…'
+        ) : status.exactAlarms ? (
+          <span className="bg-status ok">allowed</span>
+        ) : (
+          <span className="bg-status bad">not allowed, so reminders can be a few minutes late</span>
+        )}
+      </p>
+      <p className="muted small">
         Running in the background:{' '}
         {status === null ? (
           '…'
@@ -54,9 +76,9 @@ export function ReminderSettings() {
         )}
       </p>
       <div className="btn-row">
-        {status && !status.unrestricted && (
-          <button type="button" className="btn primary" onClick={() => void requestUnrestricted()}>
-            Allow in background
+        {status && !status.exactAlarms && (
+          <button type="button" className="btn primary" onClick={() => void requestExactAlarms()}>
+            Allow alarms &amp; reminders
           </button>
         )}
         <button type="button" className="btn" onClick={() => void test()} disabled={testing}>

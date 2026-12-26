@@ -242,13 +242,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Alarms for the focus timer and habit reminders ring on time, even when the phone is idle.
-         USE_EXACT_ALARM is granted automatically on Android 13+ (this app is a timer/reminder app
-         and is installed directly, not through the Play Store). -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <!-- Lets the app ask Android not to hold back its alarms while it is closed
-         (battery optimisation). Some phones otherwise drop reminders. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Alarms for reminders and the focus timer ring on time, even when the phone is idle.
+         Android 14+ asks the person to allow it ("Alarms & reminders"): the app opens that page
+         when a reminder is first set (requestExactAlarms). Without it, reminders can be a few
+         minutes late. (USE_EXACT_ALARM is only for alarm-clock and calendar apps on Google Play.) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Shows events from the phone's calendars (Settings → Calendars). Only read, never sent anywhere. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Short buzz when a habit is checked in and when the timer rings in the foreground. -->

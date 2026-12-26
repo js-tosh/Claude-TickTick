@@ -33,7 +33,10 @@ export interface FocusAlarmPlugin {
   cancelRings(): Promise<void>;
   /** unrestricted: Android won't hold back alarms to save battery while the app is closed. */
   backgroundStatus(): Promise<{ unrestricted: boolean; exactAlarms: boolean }>;
+  /** Opens the app's page in Android settings (Battery → Unrestricted). */
   requestUnrestricted(): Promise<void>;
+  /** Opens Android's "Alarms & reminders" switch for the app (Android 12+). */
+  requestExactAlarms(): Promise<void>;
   openAppSettings(): Promise<void>;
   /**
    * Re-post each notification a second after it appears with buttons that work
@@ -175,6 +178,7 @@ const webStub: FocusAlarmPlugin = {
   cancelRings: async () => undefined,
   backgroundStatus: async () => ({ unrestricted: true, exactAlarms: true }),
   requestUnrestricted: async () => undefined,
+  requestExactAlarms: async () => undefined,
   openAppSettings: async () => undefined,
   setButtonFixes: async () => undefined,
   setFocusPlan: async () => undefined,

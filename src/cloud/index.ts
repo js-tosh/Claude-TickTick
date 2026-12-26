@@ -8,7 +8,8 @@ import { startInvites, stopInvites } from './invites';
 import { flushSync, forgetAccount, purgeCloudData, startSync, stopSync, unsyncedCount } from './sync';
 import { setCurrentAccount } from '../db/repo';
 import { watchAssignments } from '../lib/assignmentWatch';
-import { unregisterPush } from '../lib/push';
+import { forgetPushToken, unregisterPush } from '../lib/push';
+import { getFirebase } from './firebase';
 
 export {
   useAuth,
@@ -81,6 +82,26 @@ export async function signOutAndClear(): Promise<void> {
   // The phone stops looking for tasks assigned to this account.
   await watchAssignments(null);
   await firebaseSignOut();
+}
+
+/**
+ * Delete the account: the server (functions/account.js) removes the person's cloud data
+ * (their Cloud lists, also for the people they shared them with), takes them off lists
+ * others shared with them, and deletes their sign-in. Then this phone forgets the Cloud
+ * lists, as when signing out. Local lists stay. Throws when it could not be done (offline).
+ */
+export async function deleteAccountAndClear(): Promise<void> {
+  const { app, auth } = await getFirebase();
+  if (!auth.currentUser) throw new Error('Not signed in.');
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  // The same region as the server code (functions/index.js, set from the database's location).
+  await httpsCallable(getFunctions(app, 'us-central1'), 'deleteAccount', { timeout: 300_000 })();
+  stopSync();
+  await purgeCloudData();
+  forgetPushToken();
+  forgetAccount();
+  await watchAssignments(null);
+  await firebaseSignOut().catch(() => undefined);
 }
 
 /** How many changes on this phone the cloud has not confirmed yet, for the sign-out warning. */

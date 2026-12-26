@@ -14,7 +14,7 @@
     "cap:sync": "npm run build && cap sync",
     "cap:open:android": "cap open android",
     "cap:run:android": "npm run build && cap sync && cap run android",
-    "test:rules": "node --test rules-test/sharing.check.mjs"
+    "test:rules": "node --test rules-test/sharing.check.mjs rules-test/account.check.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",

@@ -222,9 +222,9 @@ export async function notificationPermission(request: boolean): Promise<Notifica
 }
 
 /**
- * Exact alarms are granted automatically (USE_EXACT_ALARM in the manifest).
- * If a user revoked them anyway, schedule inexact ones instead of letting the
- * plugin open the system settings screen on every call.
+ * Exact alarms need the person's OK on Android 14+ ("Alarms & reminders", asked once when a
+ * reminder is first set: lib/background.ts). Without it, schedule inexact ones instead of
+ * letting the plugin open the system settings screen on every call.
  */
 async function exactAllowed(): Promise<boolean> {
   try {
